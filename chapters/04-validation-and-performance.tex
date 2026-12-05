@@ -1,35 +1,42 @@
 \chapter{Funkčná validácia a výkonnostné merania}\label{ch:validation_perf}
 
-Správnosť a výkon systému sme overili jednotkovými testami, protokolovými
-kontrolami a sieťovými skúškami cez \acrshort{https}. Všetky testy používajú
-reálne kryptografické operácie a skutočné dôkazy Ligero.
+Pri kryptografických aplikáciách nestačí overiť, že systém správne spracuje
+bezchybné vstupy. Rovnako dôležité je preukázať, že spoľahlivo zachytí pokusy
+o manipuláciu a zároveň dosahuje prijateľný výpočtový čas. Správnosť a výkon
+nášho prototypu sme preto preverili jednotkovými testami základnej aritmetiky,
+protokolovými skúškami s negatívnymi prípadmi a sieťovými testami medzi tromi
+samostatnými servermi cez \acrshort{https}. Všetky testy využívajú reálne
+kryptografické operácie a skutočné dôkazy Ligero.
 
 \section{Jednotkové a protokolové testy}\label{sec:validation_tests}
 
-Základné matematické a kryptografické funkcie preveruje päť testovacích
-programov spúšťaných cez \texttt{ctest} príkazom \texttt{make test}.
-Test \texttt{vote-crypto} kontroluje podpis \acrshort{ml-dsa}-65, odmietnutie
-upraveného podpisu alebo správy, zapuzdrenie \acrshort{ml-kem}-768 s
-\acrshort{aes}-\acrshort{gcm}, zlyhanie pri zmenenom \acrshort{aad} či tagu
-a odmietnutie hraničnej hodnoty \texttt{UINT64\_MAX} pri generovaní náhodnosti.
+Základné matematické a kryptografické funkcie overuje päť automatizovaných
+testovacích programov spúšťaných cez \texttt{ctest} príkazom \texttt{make test}.
+Program \texttt{vote-crypto} kontroluje digitálny podpis \acrshort{ml-dsa}-65,
+odmietnutie upraveného podpisu alebo správy, zapuzdrenie \acrshort{ml-kem}-768
+so šifrou \acrshort{aes}-\acrshort{gcm}, zlyhanie pri zmenenom kontexte
+\acrshort{aad} či tagu a správne odmietnutie hraničnej hodnoty
+\texttt{UINT64\_MAX} pri generovaní rovnomernej náhodnosti.
 
 Dvojica testov \texttt{vote-bdlop-commitments} a \texttt{vote-bdlop-portable}
-overuje modulárne sčítanie pri $q - 1$, redukciu $X^{486} \equiv -X^{243} - 1$
-a $X^{970} \equiv X^{241} \pmod{\Phi_{729}}$, ako aj homomorfnú rovnosť
-$c_0 + c_1 + c_2 = \mathrm{Com}(v, \bar{r})$ v 128-bitovej aj čisto
-64-bitovej prenosnej aritmetike. Program \texttt{vote-mlkem-decryption}
-testuje tri dvojice kľúčov \acrshort{ml-kem}-768, zhodu vzťahu \acrshort{k-pke}
-s knižnicou \texttt{liboqs} cez kontrolu \acrshort{fo} a \acrshort{gcm}
-a zamietnutie zmenenej hodnoty $m$, tagu alebo šifrového textu. Nakoniec
-\texttt{pqvote-fast-field} porovnáva triedu \texttt{goldilocks\_Fp}
-s 128-bitovou referenčnou aritmetikou na $100\,000$ náhodných operáciách,
-hraničných hodnotách, inverziách a Montgomeryho prevodoch.
+preveruje modulárne sčítanie pri hodnote $q - 1$, polynómovú redukciu
+$X^{486} \equiv -X^{243} - 1$ a $X^{970} \equiv X^{241} \pmod{\Phi_{729}}$ a
+homomorfnú rovnosť $c_0 + c_1 + c_2 = \mathrm{Com}(v, \bar{r})$ v 128-bitovej
+aj v prenosnej 64-bitovej aritmetike. Program \texttt{vote-mlkem-decryption}
+overuje na troch dvojiciach kľúčov \acrshort{ml-kem}-768 zhodu nášho
+dešifrovacieho vzťahu \acrshort{k-pke} s knižnicou \texttt{liboqs} cez kontrolu
+\acrshort{fo} a \acrshort{gcm} a zamietnutie zmenenej hodnoty $m$, tagu alebo
+šifrového textu. Piaty test \texttt{pqvote-fast-field} porovnáva optimalizovanú
+triedu \texttt{goldilocks\_Fp} oproti referenčnej 128-bitovej aritmetike na
+$100\,000$ náhodných operáciách, hraničných hodnotách, inverziách a
+Montgomeryho prevodoch.
 
 Po zostavení obvodov nasleduje program \texttt{protocol-tests}, ktorý v
 zaznamenanej sérii vykonal $31$ pozitívnych a negatívnych kontrol s reálnymi
-dôkazmi Ligero. Okrem platných volieb, remízy (\texttt{winners = [1, 1, 0]})
-a nulového hlasovania (\texttt{[0, 0, 0]}) overuje, že každý pokus o manipuláciu
-zlyhá na očakávanej kontrole (Tabuľka~\ref{tab:protocol_checks}).
+dôkazmi Ligero. Popri štandardnom priebehu volieb, remíze
+(\texttt{winners = [1, 1, 0]}) a nulovom hlasovaní (\texttt{[0, 0, 0]}) testuje
+najmä to, či každý simulovaný pokus o podvod zlyhá na očakávanej bezpečnostnej
+kontrole (Tabuľka~\ref{tab:protocol_checks}).
 
 \begin{table}[H]
 \centering
@@ -53,36 +60,42 @@ Nezhodné \acrshort{ack} alebo zmena súboru obvodu & Odmietnutie uzavretia a zn
 \end{tabularx}
 \end{table}
 
-Celý priebeh sme ďalej otestovali medzi tromi samostatnými procesmi
-\acrshort{https} skriptom \texttt{test\_full\_protocol.sh} a parlamentnou
-skúškou \texttt{test\_parliamentary\_election.sh}. V parlamentnom scenári
-s piatimi stranami, $150$ kandidátmi a dvoma hlasmi cez \acrshort{tls}~1.3
-(\acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65) prešli registrácia hlasov,
-kontrola otvorení, uzavretie nástenky, rozdelenie mandátov aj nezávislé
-overenie potvrdenia voliča. Dodatočná skúška potvrdila aj krížové overenie
-dôkazov vytvorených vo Windows pod Linuxom.
+Kompletný priebeh volieb medzi tromi samostatnými sieťovými procesmi cez
+\acrshort{https} sme otestovali skriptom \texttt{test\_full\_protocol.sh} a
+ukážkou \texttt{run\_demo.sh} pre oba režimy vyhodnotenia výsledku
+(\texttt{hidden} aj \texttt{public}). Cez \acrshort{tls}~1.3
+(\acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65) úspešne prešla registrácia
+hlasov, kontrola otvorení, uzavretie nástenky, výpočet víťazov, overenie
+presných počtov kandidátov v režime \texttt{public}, aj nezávislé overenie
+potvrdenia voliča. Dodatočná skúška potvrdila aj kompatibilitu medzi
+operačnými systémami, keďže dôkazy vytvorené vo Windows bolo možné úspešne
+overiť v Linuxe.
 
 \section{Testovacie prostredie a metodika meraní}\label{sec:perf_methodology}
 
-Merania sme uskutočnili na počítači s procesorom AMD Ryzen~7 5800X3D
-(8 jadier / 16 vlákien) a 16~GiB pamäte RAM pridelenými prostrediu Ubuntu
-pod \acrfull{wsl}~2 (x86-64). Použili sme prekladače GCC~14.2 a GCC~15.2
-v režime \texttt{Release}, OpenSSL~3.5.9 (pri úvodnej sérii~3.3.1),
-Circom~2.2.3 a natívny dôkazový nástroj s podporou \acrshort{openmp}.
+Výkonnostné merania sme uskutočnili na počítači s procesorom AMD Ryzen~7
+5800X3D (8 fyzických jadier, 16 vlákien) a $16\,\mathrm{GiB}$ pamäte RAM
+pridelenými prostrediu Ubuntu pod \acrfull{wsl}~2 (architektúra x86-64). Použili
+sme prekladače GCC~14.2 a GCC~15.2 v režime \texttt{Release}, knižnicu
+OpenSSL~3.5.9 (pri úvodnej sérii verziu~3.3.1), nástroj Circom~2.2.3 a natívny
+dokazovací program s podporou \acrshort{openmp}.
 
-Časy sme merali monotónnymi hodinami okolo celej operácie. Tvorba hlasu
-zahŕňa prípravu vstupov, výpočet pomocných vodičov a dokazovanie Ligero.
-Sieťové odovzdanie zahŕňa \acrshort{https} prenos, kontrolu podpisu, overenie
-dôkazu a zápis na disk. Údaje vychádzajú z jednej až troch vzoriek na
-konfiguráciu na tomto vývojovom počítači.
+Trvanie operácií sme merali monotónnymi hodinami okolo celej úlohy, aby výsledky
+zodpovedali reálnemu čakaniu používateľa. Tvorba hlasu zahŕňa prípravu vstupov,
+výpočet pomocných vodičov a samotné dokazovanie Ligero. Sieťové odovzdanie
+zahŕňa \acrshort{https} prenos, kontrolu podpisu, overenie dôkazu na nástenke
+a uloženie stavu na disk. Namerané údaje vychádzajú z jednej až troch vzoriek
+na konfiguráciu na tomto vývojovom počítači.
 
 \section{Výkonnostné výsledky a vplyv optimalizácií}\label{sec:perf_results}
 
-Úvodná séria trojmožnostného protokolu zo 14.10.2026 (ešte bez rýchlej
-aritmetiky Goldilocks) ukázala časovú náročnosť fáz a veľkosť \acrshort{json}
-záznamov (Tabuľka~\ref{tab:baseline_protocol}). Uzavretie volieb cez
-\acrshort{https} (\texttt{finish}) vtedy trvalo $268{,}65\,\mathrm{s}$
-pri špičkovej pamäti klientského procesu $1\,109\,720\,\mathrm{KiB}$.
+Úvodná meracia séria trojmožnostného protokolu zo 14.10.2026, vykonaná ešte bez
+natívnej aritmetiky Goldilocks, ukázala časovú aj pamäťovú náročnosť základnej
+implementácie (Tabuľka~\ref{tab:baseline_protocol}). Vytvorenie hlasu a dôkazu
+vtedy trvalo približne $18\,\mathrm{s}$, overenie vyše $13\,\mathrm{s}$ a
+uzavretie celých volieb cez \acrshort{https} (\texttt{finish}) si vyžiadalo
+$268{,}65\,\mathrm{s}$ pri špičkovej pamäti klientského procesu
+$1\,109\,720\,\mathrm{KiB}$.
 
 \begin{table}[H]
 \centering
@@ -103,12 +116,13 @@ Kompletné nezávislé overenie výsledku & 62,43 & --- \\
 \end{tabular}
 \end{table}
 
-Hlavnú príčinu dlhých časov tvoril veľký počet obmedzení \acrshort{r1cs}
-a réžia knižnice \acrshort{gmp} pri každej operácii v poli Goldilocks.
-Nasadením šablóny \texttt{GoldFFTGrouped}, prepínača \texttt{--O1} v
-Circome a triedy \texttt{goldilocks\_Fp} klesol počet obmedzení
-(Obrázok~\ref{fig:r1cs_chart}) aj čas tvorby hlasového dôkazu
-(Obrázok~\ref{fig:perf_stages} a Tabuľka~\ref{tab:optimized_parliament}).
+Hlavnú príčinu dlhých časov tvoril veľký počet obmedzení \acrshort{r1cs} a
+réžia knižnice \acrshort{gmp} pri každej operácii v poli Goldilocks. Nasadením
+šablóny \texttt{GoldFFTGrouped}, optimalizačného prepínača \texttt{--O1} v
+Circome a vlastnej 64-bitovej triedy \texttt{goldilocks\_Fp} výrazne klesol
+počet obmedzení (Obrázok~\ref{fig:r1cs_chart}) a čas tvorby hlasového dôkazu sa
+skrátil takmer na tretinu, z pôvodných $18{,}25\,\mathrm{s}$ na
+$6{,}50\,\mathrm{s}$ (Obrázok~\ref{fig:perf_stages}).
 
 \begin{figure}[H]
 \centering
@@ -119,7 +133,7 @@ Circome a triedy \texttt{goldilocks\_Fp} klesol počet obmedzení
     height=6.2cm,
     bar width=26pt,
     ylabel={Počet obmedzení R1CS},
-    symbolic x coords={Pôvodný hlas, Zoskupená FFT, --O1 hlas, --O1 parlament},
+    symbolic x coords={Pôvodný hlas, Zoskupená FFT, --O1 hlas, --O1 zbalený (archív)},
     xtick=data,
     ymin=0,
     ymax=320000,
@@ -135,7 +149,7 @@ Circome a triedy \texttt{goldilocks\_Fp} klesol počet obmedzení
     (Pôvodný hlas, 270654)
     (Zoskupená FFT, 170302)
     (--O1 hlas, 188168)
-    (--O1 parlament, 87816)
+    (--O1 zbalený (archív), 87816)
 };
 \end{axis}
 \end{tikzpicture}
@@ -173,9 +187,16 @@ Circome a triedy \texttt{goldilocks\_Fp} klesol počet obmedzení
 \caption{Porovnanie času tvorby hlasového dôkazu medzi vývojovými etapami}\label{fig:perf_stages}
 \end{figure}
 
+Detailné výsledky optimalizovaného toku s natívnou aritmetikou Goldilocks zo
+16.11.2026 (namerané na predchádzajúcej experimentálnej variante zbaleného
+hlasu pred jej zjednodušením na súčasný trojkandidátový model) sumarizuje
+Tabuľka~\ref{tab:optimized_parliament}. V prostredí \acrshort{wsl}~2 so štyrmi
+až ôsmimi vláknami trvala kompletná tvorba hlasu a jeho registrácia cez
+\acrshort{https} celkovo približne $13{,}3$ až $13{,}9\,\mathrm{s}$.
+
 \begin{table}[H]
 \centering
-\caption{Merania optimalizovaného parlamentného toku s natívnou aritmetikou Goldilocks (16.11.2026)}\label{tab:optimized_parliament}
+\caption{Merania optimalizovaného toku s natívnou aritmetikou Goldilocks (16.11.2026)}\label{tab:optimized_parliament}
 \small
 \begin{tabular}{@{}lrrr@{}}
 \toprule
@@ -185,34 +206,46 @@ WSL 2 (8 vlákien), volič 001 & 6,50 & 6,80 & 13,30 \\
 WSL 2 (8 vlákien), volič 002 & 6,59 & 7,13 & 13,73 \\
 WSL 2 (4 vlákna), volič 001 & 6,59 & 6,83 & 13,41 \\
 WSL 2 (4 vlákna), volič 002 & 7,07 & 6,78 & 13,85 \\
-WSL 2 (1 vlákno, parlament), volič 001 & 8,88 & 8,82 & 17,70 \\
+WSL 2 (1 vlákno, archívny zbalený), volič 001 & 8,88 & 8,82 & 17,70 \\
 Windows (priama tvorba, 1 vlákno) & 9,58 & --- & --- \\
 Windows (balíkovaný klient, 3 vzorky) & 10,39--10,44 & --- & --- \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Okrem aritmetiky sme upravili aj kontrolu integrity artefaktov. Pôvodná
-verzia pred každým dôkazom hašovala všetky súbory s objemom asi $134\,\mathrm{MB}$.
-Presunutím plnej kontroly na štart programu a hašovaním iba troch súborov
-práve použitého obvodu klesol čas odovzdania hlasu na $6{,}48\,\mathrm{s}$
-v \acrshort{wsl}~2 a na $9{,}63\,\mathrm{s}$ vo Windows.
+Okrem samotnej aritmetiky priniesla merateľné zrýchlenie aj optimalizácia
+kontroly integrity artefaktov. Pôvodná verzia pred každým jednotlivým dôkazom
+hašovala všetky súbory projektu s celkovým objemom asi $134\,\mathrm{MB}$. Po
+presunutí plnej kontroly na štart aplikácie a hašovaní iba troch súborov práve
+použitého obvodu klesol čas odovzdania hlasu na $6{,}48\,\mathrm{s}$ v
+\acrshort{wsl}~2 a na $9{,}63\,\mathrm{s}$ vo Windows.
 
 \section{Analýza úzkych hrdiel a hranice prototypu}\label{sec:bottlenecks}
 
-Jediný hlasový záznam má v textovom formáte \acrshort{json} približne
-$5\,\mathrm{MB}$ a výsledok volieb s dvoma hlasmi presahuje $21\,\mathrm{MB}$.
-Preto sme pri prenose cez sieť aj pri ukladaní na disk nasadili kompresiu
-\acrshort{zstd}.
+Napriek dosiahnutému zrýchleniu ostáva v systéme niekoľko zreteľných úzkych
+hrdiel. Prvým je veľkosť dôkazov Ligero v textovom formáte \acrshort{json}, kde
+jediný hlasový záznam zaberá približne $5\,\mathrm{MB}$ a konečný výsledok
+volieb už s dvoma hlasmi presahuje $21\,\mathrm{MB}$. Kompresia \acrshort{zstd}
+tento objem pri prenose po sieti aj pri ukladaní na disk výrazne zmenšuje, no
+textová serializácia ostáva zbytočne objemná.
 
-Pridávanie vlákien \acrshort{openmp} nad štyri už čas neskracuje. Pri
-porovnaní $1$, $4$ a $8$ vlákien na tej istej úlohe sme namerali $6{,}63\,\mathrm{s}$,
-$6{,}54\,\mathrm{s}$ a $6{,}75\,\mathrm{s}$, pretože pri stredne veľkých
-cykloch \acrshort{fft} preváži synchronizácia a prenosy do pamäte.
+Druhým zistením je obmedzené škálovanie viacvláknového spracovania. Pridávanie
+vlákien \acrshort{openmp} nad štyri už čas výpočtu neskracuje. Pri porovnaní
+jedného, štyroch a ôsmich vlákien na rovnakej úlohe sme namerali
+$6{,}63\,\mathrm{s}$, $6{,}54\,\mathrm{s}$ a $6{,}75\,\mathrm{s}$, pretože pri
+stredne veľkých cykloch \acrshort{fft} začne prevládať réžia synchronizácie
+vlákien a prenosy dát do operačnej pamäte.
 
-Implementácia počíta s poctivou prípravou parametrov (\texttt{vote-setup}),
-neporušeným lokálnym úložiskom autorít a jednou autentifikovanou nástenkou
-bez byzantského konsenzu. Keďže zoznam voličov je na nástenke verejný,
-systém chráni obsah voľby, zatiaľ čo samotná účasť vo voľbách ostáva verejná.
-Funkčné testy tiež nenahrádzajú formálny bezpečnostný dôkaz ani nezávislý
-kryptografický audit.
+Z hľadiska nasadenia je potrebné jasne pomenovať hranice tohto experimentálneho
+prototypu. Implementácia počíta s poctivou počiatočnou prípravou parametrov
+nástrojom \texttt{vote-setup}, správnou distribúciou kľúčov, neporušeným
+lokálnym úložiskom autorít a jednou autentifikovanou nástenkou bez
+byzantského konsenzu. Hoci aritmetické obvody dovoľujú najviac $1000$ hlasov,
+lokálna ukážka uplatňuje dodatočné bajtové limity na veľkosť nástenky a
+sieťových správ, preto limit obvodov nepredstavuje otestovanú kapacitu pre
+tisíc voličov. Keďže identifikátor voliča je na nástenke verejný, systém chráni
+obsah voľby, zatiaľ čo samotná účasť vo voľbách ostáva verejná. Implementácia
+zároveň nerieši odolnosť voči nátlaku, hlasovanie z kompromitovaného zariadenia,
+zmenu už odovzdaného hlasu ani dokončenie sčítania pri výpadku jednej z autorít.
+Funkčné a protokolové testy tiež nenahrádzajú formálny bezpečnostný dôkaz ani
+nezávislý kryptografický audit.

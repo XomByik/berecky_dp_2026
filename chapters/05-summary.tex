@@ -1,29 +1,36 @@
 \chapter{Záver}\label{ch:summary}
 
-Praktická časť práce realizuje postkvantový volebný systém založený na
-protokole PQKryvos~\cite{pqkryvos2026} v jazyku C++20 a obvodoch Circom~2.2.3.
-Popri prevzatej knižnici Ligero implementácia spája prípravu parametrov,
-správu oprávnených voličov, sieťové hlasovanie cez postkvantové \acrshort{tls}~1.3
-aj sčítanie hlasov so skrytými počtami.
+Praktická časť diplomovej práce realizuje funkčný postkvantový volebný systém
+založený na protokole PQKryvos~\cite{pqkryvos2026} v jazyku C++20 a obvodoch
+Circom~2.2.3. Okrem napojenia na prevzatú knižnicu dôkazov Ligero implementácia
+zjednocuje prípravu parametrov, správu oprávnených voličov, sieťové hlasovanie
+cez postkvantové \acrshort{tls}~1.3, riešenie chybných podielov aj záverečné
+vyhodnotenie výsledku s voliteľným skrytím alebo zverejnením počtov hlasov.
 
-Systém podporuje trojmožnostné hlasovanie a parlamentný model s piatimi
-stranami a $150$ kandidátmi. Dôvernosť podielov a integritu dát zabezpečuje
-aditívne zdieľanie tajomstva nad poľom Goldilocks, záväzky \acrshort{bdlop},
-hybridné obálky \acrshort{ml-kem}-768 s \acrshort{hkdf}-SHA-256 a
-\acrshort{aes}-256-\acrshort{gcm} a podpisy \acrshort{ml-dsa}-65. Chybné
-obálky možno v kontrolnej fáze napadnúť dôkazom správneho dešifrovania
-\acrshort{k-pke} v systéme Ligero bez prezradenia tajného kľúča autority.
+Systém pracuje s prehľadným výberom spomedzi troch kandidátov a už pri
+nastavení volieb umožňuje zvoliť medzi skrytím presných počtov pred verejnosťou
+(\texttt{hidden}) a ich overeným zverejnením v poli \texttt{counts}
+(\texttt{public}). Dôvernosť podielov a integritu
+dát zabezpečuje aditívne zdieľanie tajomstva nad poľom Goldilocks, homomorfné
+záväzky \acrshort{bdlop}, hybridné obálky \acrshort{ml-kem}-768 s
+\acrshort{hkdf}-SHA-256 a \acrshort{aes}-256-\acrshort{gcm} a digitálne podpisy
+\acrshort{ml-dsa}-65. Poškodené obálky možno v kontrolnej fáze napadnúť verejne
+overiteľným dôkazom správneho dešifrovania \acrshort{k-pke} v systéme Ligero
+bez prezradenia tajného kľúča autority.
 
-Správnosť sme overili jednotkovými testami v \texttt{ctest}, $31$
-protokolovými kontrolami nad reálnymi dôkazmi a sieťovým behom troch
-\acrshort{https} autorít v Linuxe aj vo Windows. Zoskupená \acrshort{fft},
-optimalizácia obvodov \texttt{--O1}, natívna 64-bitová aritmetika poľa
-Goldilocks a selektívne hašovanie súborov znížili počet obmedzení
-\acrshort{r1cs} na $87\,816$ (parlamentný model) a skrátili čas tvorby
-dôkazu hlasu z $18{,}25\,\mathrm{s}$ na $6{,}50\,\mathrm{s}$.
+Správnosť riešenia sme overili jednotkovými testami v \texttt{ctest}, sériou
+$31$ protokolových kontrol nad reálnymi dôkazmi a sieťovým behom troch
+\acrshort{https} autorít v Linuxe aj vo Windows. Cielené optimalizácie,
+konkrétne zoskupená transformácia \acrshort{fft}, optimalizácia obvodov
+\texttt{--O1}, natívna 64-bitová aritmetika poľa Goldilocks a selektívne
+hašovanie súborov, znížili počet obmedzení \acrshort{r1cs} obvodu
+hlasu z pôvodných $270\,654$ na $170\,302$ (zoskupená \acrshort{fft})
+a skrátili čas tvorby dôkazu hlasu zo $18{,}25\,\mathrm{s}$ na $6{,}50\,\mathrm{s}$
+(namerané pri natívnej aritmetike Goldilocks).
 
-Prototyp vyžaduje dôveryhodnú prípravu parametrov, nebráni nátlaku na
-voliča ani nahrádzaniu celej nástenky pri kompromitácii autority~0.
-Pri ďalšom rozvoji má najväčší zmysel nahradiť textový \acrshort{json}
-formát dôkazov Ligero binárnym zápisom, preskúmať agregáciu dôkazov pred
-odoslaním na nástenku a doplniť distribuovanú replikáciu nástenky.
+Prototyp vyžaduje dôveryhodnú prípravu parametrov, nebráni nátlaku na voliča
+ani nahrádzaniu celej nástenky pri kompromitácii autority~0. Pri ďalšom rozvoji
+má najväčší zmysel nahradiť textový formát \acrshort{json} pri dôkazoch Ligero
+binárnym zápisom, preskúmať možnosti agregácie dôkazov pred odoslaním na
+nástenku a doplniť distribuovanú replikáciu verejnej nástenky medzi viaceré
+nezávislé uzly.

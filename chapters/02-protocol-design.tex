@@ -1,43 +1,70 @@
 \chapter{Návrh a kryptografické mechanizmy protokolu PQKryvos}\label{ch:protocol_design}
 
-Volebný systém vychádza z plnoprahového protokolu PQKryvos~\cite{pqkryvos2026},
-ktorý spája aditívne zdieľanie tajomstva nad konečným poľom, mriežkové
-záväzky a neinteraktívne dôkazy s nulovou znalosťou bez dôveryhodného
-počiatočného nastavenia. Výsledkom volieb je verejne overiteľný záznam
-víťazov bez zverejnenia počtov hlasov pre jednotlivé možnosti.
+Elektronické hlasovanie na diaľku musí vyriešiť zdanlivo protichodnú požiadavku.
+Na jednej strane je potrebné spoľahlivo overiť, že hlas odovzdal oprávnený volič
+a že sa jeho voľba správne započítala. Na druhej strane nesmie nikto dokázať
+priradiť konkrétnu voľbu k identite voliča. Dodatočnou výzvou je dlhodobá
+bezpečnosť voči kvantovým počítačom, ktoré by v budúcnosti dokázali prelomiť
+dnes rozšírenú asymetrickú kryptografiu založenú na faktorizácii čísel alebo na
+eliptických krivkách.
+
+Náš volebný systém vychádza z plnoprahového postkvantového protokolu
+PQKryvos~\cite{pqkryvos2026}. Spája tri základné kryptografické stavebné prvky,
+konkrétne aditívne zdieľanie tajomstva nad konečným poľom, mriežkové záväzky a
+neinteraktívne dôkazy s nulovou znalosťou bez dôveryhodného počiatočného
+nastavenia. Absencia dôveryhodného nastavenia znamená, že pri príprave dôkazového
+systému nevzniká žiadne skryté tajomstvo, ktorého únik by umožnil falšovať
+dôkazy. Pri príprave volieb si správca navyše zvolí, či výsledný záznam
+zverejní iba víťazov a celkový počet hlasov bez odhalenia počtov jednotlivých
+kandidátov (režim \texttt{hidden}), alebo k nim pripojí aj overené presné počty
+hlasov každého kandidáta (režim \texttt{public}). Jednotlivé hlasy ostávajú
+postkvantovo utajené v oboch režimoch.
 
 \section{Účastníci a sieťová architektúra}\label{sec:architecture}
 
-Systém pracuje v plnoprahovom modeli s tromi sčítacími autoritami
-($k \in \{0, 1, 2\}$), volebnou autoritou, voličmi a verejnou nástenkou
-(\acrshort{bb}). Na odovzdanie hlasu stačí spojenie voliča s verejnou
-nástenkou. Na obnovenie sčítaných výsledkov sa už musia zapojiť všetky
-tri sčítacie autority. Ak jedna chýba alebo neposkytne svoj agregovaný
-podiel, výsledok nemožno zrekonštruovať.
+Aby tajnosť hlasovania nezávisela od jediného servera, systém pracuje v
+plnoprahovom modeli s tromi nezávislými sčítacími autoritami
+($k \in \{0, 1, 2\}$). Popri nich v protokole vystupuje volebná autorita,
+voliči a verejná nástenka (\acrshort{bb}). Na samotné odovzdanie hlasu stačí
+voličovi komunikovať iba s verejnou nástenkou. Na zrekonštruovanie konečných
+výsledkov sa však musia zapojiť všetky tri sčítacie autority. Ak jedna autorita
+chýba alebo neposkytne svoj agregovaný podiel, výsledok nemožno obnoviť.
+Súčasne platí, že ani dve autority spoločne nedokážu zistiť obsah žiadneho
+hlasu.
 
-Volebná autorita vygeneruje počiatočné parametre volieb, schváli zoznam
-verejných podpisových kľúčov oprávnených voličov a podpíše nemenný
-manifest nastavení. Jej administratívny podpis je oddelený od kľúčov
-troch sčítacích autorít a slúži aj na uzavretie hlasovania.
+Volebná autorita (\texttt{vote-setup}) pripravuje voľby pred ich spustením.
+Vygeneruje spoločné verejné parametre, schváli zoznam verejných podpisových
+kľúčov oprávnených voličov a podpíše nemenný manifest nastavení. Jej
+administratívny podpisový kľúč je oddelený od kľúčov troch sčítacích autorít
+a slúži aj na formálne ukončenie fázy hlasovania.
 
-Volič pomocou klienta \texttt{vote-client} zakóduje svoju voľbu do vektora,
-rozdelí ho na tri náhodné podiely, pre každý vypočíta záväzok a šifrovanú
-obálku a pridá spoločný \acrfull{zkp} platnosti hlasu. Celý balík podpíše
+Volič prostredníctvom klienta \texttt{vote-client} zakóduje svoju voľbu do
+číselného vektora a rozdelí ho na tri náhodne pôsobiace podiely, po jednom pre
+každú sčítaciu autoritu. Pre každý podiel vypočíta verejný záväzok a vloží jeho
+otvorenie do šifrovanej obálky určenej výlučne danej autorite. K balíku priloží
+spoločný \acrfull{zkp} platnosti hlasu, ktorý verejne preukáže dodržanie
+pravidiel volieb bez prezradenia samotnej voľby. Celý záznam volič podpíše
 svojím kľúčom a odošle na nástenku.
 
-Verejná nástenka prijíma podpísané hlasy, kontroluje oprávnenosť voliča,
-podpis, dôkaz aj duplicity a vracia podpísané registračné potvrdenie. V
-testovacom nasadení ju prevádzkuje autorita~0. Každá z troch sčítacích
-autorít (\texttt{vote-node}) má vlastný podpisový kľúč a kľúč na
-dešifrovanie podielov. Po skončení hlasovania každá autorita skontroluje
-svoje podiely, pri chybe zverejní overiteľnú námietku a pri zhode podpíše
-potvrdenie uzavretej sady.
+Verejná nástenka slúži ako spoločný záznam priebehu volieb. Prijíma podpísané
+hlasy, preveruje oprávnenosť voliča podľa schváleného zoznamu, overuje podpis,
+platnosť dôkazu aj prípadné duplicity a voličovi vracia podpísané registračné
+potvrdenie. Pomocou tohto potvrdenia môže volič neskôr porovnať konečný výsledok
+a odhaliť prípadné vynechanie svojho hlasu. V našej testovacej zostave
+prevádzkuje nástenku autorita~0, čím sa znižuje počet procesov v lokálnej
+ukážke. Každá z troch sčítacích autorít (\texttt{vote-node}) disponuje vlastným
+podpisovým kľúčom a kľúčom na dešifrovanie podielov. Po uzavretí hlasovania
+každá autorita overí iba svoje podiely, prípadné chyby doloží verejne
+overiteľnou námietkou a pri zhode podpíše potvrdenie spoločnej uzavretej sady.
 
-Klient komunikuje s uzlami cez \acrfull{https} s vynúteným \acrfull{tls}~1.3~\cite{rfc8446}.
-Pri lokálnom prenose sa vyžaduje výmena kľúčov \acrfull{ml-kem}-768 a
-autentizácia servera podpisom \acrfull{ml-dsa}-65. Sieťové správy a uložené
-stavové súbory používajú \acrfull{zstd}~\cite{rfc8878}.
-Tok verejných záznamov a dôverných agregátov zachytáva Obrázok~\ref{fig:arch_flow}.
+Sieťová komunikácia medzi klientom a uzlami prebieha cez \acrfull{https} s
+vynúteným protokolom \acrfull{tls}~1.3~\cite{rfc8446}. Na zachovanie
+postkvantovej ochrany už na transportnej vrstve sa pri lokálnom prenose
+vyžaduje výmena kľúčov \acrfull{ml-kem}-768 a autentizácia servera podpisom
+\acrfull{ml-dsa}-65. Keďže kryptografické záznamy a dôkazy majú veľkosť v rádoch
+megabajtov, sieťové správy aj stavové súbory na disku sa bezstratovo komprimujú
+algoritmom \acrfull{zstd}~\cite{rfc8878}. Tok verejných záznamov a dôverných
+agregátov znázorňuje Obrázok~\ref{fig:arch_flow}.
 
 \begin{figure}[H]
 \centering
@@ -73,35 +100,33 @@ Tok verejných záznamov a dôverných agregátov zachytáva Obrázok~\ref{fig:a
 
 \section{Reprezentácia hlasu a aditívne zdieľanie tajomstva}\label{sec:secret_sharing}
 
-Výpočty záväzkov a dôkazov prebiehajú v konečnom prvočíselnom poli
-Goldilocks \glslink{fq}{$\mathbb{F}_q$} s modulom
-$q = 2^{64} - 2^{32} + 1 = 18\,446\,744\,069\,414\,584\,321$.
-Šírka $64$ bitov sa priamo mapuje na registre procesora a pole obsahuje
-primitívny koreň jednotky rádu $2^{32}$ odvodený z generátora $7$, takže
-v ňom možno počítať presnú \acrfull{fft} bez čísel s pohyblivou rádovou
-čiarkou.
+Všetky výpočty záväzkov a dôkazov prebiehajú v presnej celočíselnej modulárnej
+aritmetike konečného prvočíselného poľa Goldilocks \glslink{fq}{$\mathbb{F}_q$}
+s modulom $q = 2^{64} - 2^{32} + 1 = 18\,446\,744\,069\,414\,584\,321$. Po
+každej aritmetickej operácii sa teda berie zvyšok po delení týmto prvočíslom.
+Výber modulu Goldilocks prináša dve podstatné technické výhody. Šírka $64$ bitov
+sa priamo mapuje na registre moderných procesorov a pole zároveň obsahuje
+primitívny koreň jednotky rádu $2^{32}$ odvodený z generátora $7$. Vďaka tomu
+možno rýchlo počítať presnú \acrfull{fft} bez použitia čísel s pohyblivou
+rádovou čiarkou a bez zaokrúhľovacích chýb.
 
-Systém podporuje dva formáty hlasovacích lístkov. V trojmožnostnom formáte
-sa používa kódovanie \emph{one-hot}: zvolená možnosť $c \in \{0, 1, 2\}$
-nastaví $v[c] = 1$, pričom zvyšné koeficienty vektora dĺžky $486$ sú nulové.
+Každý hlas je v systéme zapísaný ako usporiadaný vektor dĺžky $486$ prvkov
+z poľa $\mathbb{F}_q$ s kódovaním \emph{one-hot}. Zvolený kandidát
+$c \in \{0, 1, 2\}$ nastaví koeficient $v[c] = 1$, takže prvé tri položky
+vektora majú tvar $[1, 0, 0]$, $[0, 1, 0]$ alebo $[0, 0, 1]$ a zvyšné
+pozície do dĺžky $486$ sú vyplnené nulami. Prázdny hlas, dve vybrané možnosti
+ani nenulové doplnenie nespĺňajú podmienky platnosti.
 
-Druhý formát modeluje voľby do Národnej rady Slovenskej republiky s piatimi
-stranami a $150$ kandidátmi na stranu, čo dáva spolu $755$ binárnych
-indikátorov. Prvých päť bitov vyberá práve jednu stranu a zvyšných $750$
-bitov zachytáva $0$ až $4$ prednostné hlasy v rámci tejto strany. Aby sa
-všetkých $755$ počítadiel zmestilo do jedného vektora dĺžky $486$, ukladáme
-ich po piatich do $151$ blokov po $11$ bitov:
-\begin{equation}
-    v[\lfloor i / 5 \rfloor] = \sum_{j=0}^{4} s_{5\lfloor i/5 \rfloor + j} \cdot 2^{11j},
-\end{equation}
-kde $s_k \in \{0, 1\}$. Keďže limit volieb je $1000$ hlasov a $2^{11} = 2048 > 1000$,
-pri sčítavaní hlasov nedôjde k prenosu do susedného 11-bitového poľa.
-
-Vektor $v \in \mathbb{F}_q^{486}$ rozdelíme na tri aditívne podiely
-$v_0, v_1, v_2$, ktorých súčet modulo $q$ obnoví pôvodný hlas. Prvé dva
-podiely vyberieme rovnomerne náhodne v \gls{fq} odmietacím vzorkovaním
-(hodnoty väčšie alebo rovné $q$ zahodíme, aby sme sa vyhli skresleniu)
-a tretí podiel vypočítame ako rozdiel modulo $q$ (Algoritmus~\ref{alg:split_vote}).
+Ochranu obsahu hlasu zabezpečuje aditívne zdieľanie tajomstva. Vektor
+$v \in \mathbb{F}_q^{486}$ rozdelíme na tri podiely $v_0, v_1, v_2$, ktorých
+súčet modulo $q$ obnoví pôvodný hlas. Princíp možno ilustrovať na malom
+príklade s modulom $17$, kde jediná zložka hlasu rovná $1$ môže vzniknúť zo
+troch zdanlivo náhodných čísel $7$, $5$ a $6$, keďže $7 + 5 + 6 = 18$ a
+$18 \bmod 17 = 1$. V reálnom systéme namiesto modulu $17$ počítame modulo $q$.
+Prvé dva podiely $v_0$ a $v_1$ vyberieme rovnomerne náhodne z \gls{fq}
+odmietacím vzorkovaním, pri ktorom náhodné 64-bitové hodnoty väčšie alebo rovné
+$q$ zahodíme, aby nevzniklo štatistické skreslenie. Tretí podiel $v_2$ potom
+jednoznačne dopočítame ako rozdiel modulo $q$ (Algoritmus~\ref{alg:split_vote}).
 
 \begin{algorithm}[H]
     \caption{Aditívne rozdelenie hlasu na tri podiely v $\mathbb{F}_q^{486}$}\label{alg:split_vote}
@@ -121,34 +146,52 @@ a tretí podiel vypočítame ako rozdiel modulo $q$ (Algoritmus~\ref{alg:split_v
     \Return $(v_0, v_1, v_2)$\;
 \end{algorithm}
 
-Pretože $v_0$ a $v_1$ sú nezávislé a rovnomerne náhodné, žiadne dva podiely
-o hlase $v$ nič neprezradia. Hlas alebo súčet hlasov získame až po spočítaní
-všetkých troch podielov modulo $q$.
+Pretože podiely $v_0$ a $v_1$ sú nezávislé a rovnomerne náhodné, žiadne dva
+podiely samostatne neprezradia o hlase $v$ nič. Výhodou aditívneho rozdelenia
+je navyše jeho linearita pri sčítavaní volieb. Každá autorita jednoducho sčíta
+všetky podiely, ktoré prijala, a až súčet týchto troch čiastkových agregátov
+modulo $q$ obnoví celkový súčet hlasov bez toho, aby sa jednotlivé hlasy
+otvárali osobitne.
 
 \section{Homomorfné záväzky BDLOP}\label{sec:bdlop}
 
-Podiely viažeme na nástenke mriežkovou schémou záväzkov BDLOP
-(\emph{Baum-Damgård-Lyubashevsky-Oechsner-Peikert})~\cite{baum2018bdlop}
-podľa parametrizácie z článku PQKryvos~\cite{pqkryvos2026}. Operácie prebiehajú
-v cyklotomickom okruhu
+Samotné rozdelenie hlasu na podiely ešte nezabraňuje tomu, aby volič alebo
+sčítacia autorita neskôr predložili zmenenú hodnotu podielu. Na zafixovanie
+hodnôt na verejnej nástenke používame mriežkovú schému záväzkov BDLOP
+(\emph{Baum-Damgård-Lyubashevsky-Oechsner-Peikert})~\cite{baum2018bdlop} v
+parametrizácii z protokolu PQKryvos~\cite{pqkryvos2026}. Záväzok je verejný
+kryptografický údaj vytvorený zo správy a z takzvanej otváracej náhodnosti.
+Náhodnosť plní vlastnosť skrývania, takže nikto nemôže zistiť obsah podielu
+skúšaním možných volieb. Súčasne vlastnosť viazania bráni tomu, aby účastník
+dodatočne otvoril ten istý záväzok na inú správu.
+
+Kľúčovou prednosťou schémy BDLOP je aditívna homomorfia. Ak na verejnej
+nástenke sčítame záväzky k jednotlivým podielom, dostaneme presne záväzok k
+súčtu týchto podielov. Táto vlastnosť umožňuje matematicky spojiť jednotlivé
+hlasy zverejnené na nástenke s konečným agregovaným výsledkom bez odhalenia
+otvorení jednotlivých hlasov.
+
+Výpočty schémy BDLOP prebiehajú v cyklotomickom polynómovom okruhu
 \begin{equation}
     R_q = \mathbb{F}_q[X] / \Phi_{729}(X), \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
 \end{equation}
-Prvky okruhu \gls{rq} ukladáme ako polia $486$ koeficientov. Súčin dvoch
-polynómov má stupeň najviac $970$ a redukujeme ho zhora nadol pomocou
-vzťahu $X^{486} \equiv -X^{243} - 1 \pmod{\Phi_{729}(X)}$. Pri trinomickom
-polynóme \gls{phi729} sa koeficienty musia znižovať od najvyššieho stupňa,
-lebo člen $X^i$ upravuje pozície $i - 486$ aj $i - 243$.
+Prvky okruhu \gls{rq} reprezentujeme v pamäti ako polia $486$ koeficientov.
+Súčin dvoch takýchto polynómov môže dosiahnuť stupeň až $970$, preto ho musíme
+zredukovať späť pod stupeň $486$ pomocou vzťahu
+$X^{486} \equiv -X^{243} - 1 \pmod{\Phi_{729}(X)}$. Keďže redukčný polynóm
+\gls{phi729} má tri nenulové členy, redukcia sa musí vykonávať zhora nadol od
+najvyššieho stupňa, pretože člen $X^i$ súčasne mení koeficienty na pozíciách
+$i - 486$ aj $i - 243$.
 
-Pre rozmery $d = 6$ a $k = 13$ má verejná matica $A$ tvar $7 \times 13$
-polynómov v $R_q$:
+Pre bezpečnostné rozmery $d = 6$ a $k = 13$ tvorí verejný parameter záväzkov
+matica $A$ s rozmermi $7 \times 13$ polynómov v $R_q$:
 \begin{equation}
     A = \begin{bmatrix} A_1' & I_6 \\ A_2' & \mathbf{1} \;\; \mathbf{0} \dots \mathbf{0} \end{bmatrix},
 \end{equation}
-kde $A_1'$ má rozmer $6 \times 7$, $A_2'$ má rozmer $1 \times 6$ a $I_6$
-je implicitná jednotková matica rozmeru $6 \times 6$ (Obrázok~\ref{fig:bdlop_matrix}).
-Matica $A$ sa vygeneruje pred voľbami ako verejný parameter bez tajných
-otváracích údajov.
+kde blok $A_1'$ má rozmer $6 \times 7$, riadkový blok $A_2'$ má rozmer
+$1 \times 6$ a $I_6$ predstavuje implicitnú jednotkovú maticu rozmeru
+$6 \times 6$ (Obrázok~\ref{fig:bdlop_matrix}). Matica $A$ sa vygeneruje pred
+začiatkom volieb ako verejný náhodný parameter bez tajných otváracích údajov.
 
 \begin{figure}[H]
 \centering
@@ -171,22 +214,27 @@ otváracích údajov.
 \caption{Štruktúra verejnej matice $A$ a výpočet homomorfného záväzku BDLOP}\label{fig:bdlop_matrix}
 \end{figure}
 
-Záväzok \gls{com} k správe $x \in R_q$ s otváracou náhodnosťou
+Záväzok \gls{com} k správe $x \in R_q$ s vektorom otváracej náhodnosti
 $r = (r^{(0)}, \dots, r^{(12)}) \in R_q^{13}$ má tvar
 \begin{equation}
     \mathrm{Com}(x, r) = A \cdot r + (0, 0, 0, 0, 0, 0, x)^T \in R_q^7.
 \end{equation}
-Každý koeficient náhodnosti $r$ jedného podielu volíme z množiny $\{-1, 0, 1\}$.
-Vďaka linearite platí pre tri podiely jedného hlasu aditívna homomorfia:
+Správa $x$ sa pripočítava iba k siedmemu riadku výsledku. Každý koeficient
+otváracej náhodnosti $r$ jedného podielu volíme z malej množiny $\{-1, 0, 1\}$.
+Vďaka linearite maticového súčinu platí pre tri podiely jedného hlasu aditívna
+homomorfia
 \begin{equation}
     c_0 + c_1 + c_2 = \mathrm{Com}(v_0, r_0) + \mathrm{Com}(v_1, r_1) + \mathrm{Com}(v_2, r_2)
                     = \mathrm{Com}(v, \bar{r}),
 \end{equation}
-kde \gls{rbar} $= r_0 + r_1 + r_2$ má koeficienty v intervale $[-3, 3]$.
-Pri sčítaní najviac $1000$ hlasov neprekročia koeficienty súhrnnej náhodnosti
-hranicu $\pm 3000$. Bez ohraničenia noriem by sa z lineárnej sústavy nad
-$\mathbb{F}_q$ dali nájsť ľubovoľné falošné otvorenia, preto obvody R1CS tieto
-hrany kontrolujú v každej fáze. Postup výpočtu zachytáva Algoritmus~\ref{alg:bdlop_commit}.
+kde súčet otváracích náhodností \gls{rbar} $= r_0 + r_1 + r_2$ má všetky
+koeficienty v intervale $[-3, 3]$. Pri spočítaní najviac $1000$ hlasov
+neprekročia koeficienty výslednej agregovanej náhodnosti hranicu $\pm 3000$.
+Toto ohraničenie noriem je nevyhnutnou podmienkou bezpečnosti. Ak by koeficienty
+náhodnosti mohli nadobúdať ľubovoľné hodnoty v poli $\mathbb{F}_q$, riešením
+bežnej lineárnej sústavy by sa dalo nájsť falošné otvorenie pre akúkoľvek
+správu. Obvody R1CS preto v každej fáze protokolu prísne overujú povolený
+rozsah koeficientov. Postup výpočtu záväzku uvádza Algoritmus~\ref{alg:bdlop_commit}.
 
 \begin{algorithm}[H]
     \caption{Výpočet BDLOP záväzku v polynómovom okruhu $R_q$}\label{alg:bdlop_commit}
@@ -212,11 +260,16 @@ hrany kontrolujú v každej fáze. Postup výpočtu zachytáva Algoritmus~\ref{a
 
 \section{Hybridné obálky ML-KEM a digitálne podpisy ML-DSA}\label{sec:envelopes}
 
-Záväzky $c_k$ sú verejné, no príslušné otvorenia $(v_k, r_k)$ sa prenášajú
-zašifrované výlučne pre autoritu $k$. Hybridná obálka spája mechanizmus
-\acrshort{ml-kem}-768 (FIPS~203~\cite{fips203}), funkciu odvodenia kľúčov
-\acrfull{hkdf}-SHA-256~\cite{rfc5869} a autentifikované šifrovanie
-\acrfull{aes}-256-\acrfull{gcm}~\cite{nist80038d}.
+Záväzky $c_k$ sú na nástenke verejné, no príslušné otvorenia $(v_k, r_k)$ sú
+dôverné a musia sa doručiť výlučne autorite~$k$. Keďže volič ukladá celý hlas na
+spoločnú nástenku, každý podiel chráni samostatná aplikačná hybridná obálka
+nezávislá od transportného šifrovania \acrshort{tls}. Hybridná obálka spája
+postkvantový mechanizmus zapuzdrenia kľúčov \acrshort{ml-kem}-768 podľa
+štandardu FIPS~203~\cite{fips203}, funkciu odvodenia kľúčov
+\acrfull{hkdf}-SHA-256~\cite{rfc5869} a autentifikované symetrické šifrovanie
+\acrfull{aes}-256-\acrfull{gcm}~\cite{nist80038d}. Mechanizmus \acrshort{ml-kem}
+vytvorí jednorazové zdieľané tajomstvo medzi odosielateľom a príjemcom, z
+ktorého sa odvodí symetrický kľúč na efektívne zašifrovanie samotného otvorenia.
 
 \begin{figure}[H]
 \centering
@@ -251,14 +304,17 @@ zašifrované výlučne pre autoritu $k$. Hybridná obálka spája mechanizmus
 \caption{Konštrukcia šifrovanej obálky otvorenia s väzbou na kontext AAD}\label{fig:envelope}
 \end{figure}
 
-\acrfull{aad} vstupujú do kontroly
-integrity v režime \acrshort{gcm} aj do parametra \emph{info} funkcie
-\acrshort{hkdf}-SHA-256 pri odvodzovaní 256-bitového kľúča \acrshort{aes}
-(Obrázok~\ref{fig:envelope}). Pre obálku hlasu obsahuje reťazec \acrshort{aad}
-identifikátor volieb, hash manifestu, identifikátor voliča, identifikátor
-hlasu, index autority $k$ a odtlačok \acrfull{sha}-512 záväzku $c_k$. Ak
-niekto skopíruje obálku k inému hlasu alebo inej autorite, dešifrovanie
-okamžite zlyhá. Postup zapečatenia uvádza Algoritmus~\ref{alg:seal_envelope}.
+Aby útočník nemohol skopírovať šifrovanú obálku z jedného hlasu a presunúť ju
+do iného záznamu, viažeme ju na kontext prostredníctvom \acrfull{aad}. Tieto
+pridružené dáta vstupujú do kontroly integrity v režime \acrshort{gcm} aj do
+parametra \emph{info} funkcie \acrshort{hkdf}-SHA-256 pri odvodzovaní
+256-bitového kľúča \acrshort{aes} (Obrázok~\ref{fig:envelope}). Pre obálku
+hlasu obsahuje reťazec \acrshort{aad} identifikátor volieb, hash manifestu,
+identifikátor voliča, identifikátor hlasu, index cieľovej autority~$k$ a
+odtlačok \acrfull{sha}-512 záväzku $c_k$. Pri akomkoľvek pokuse o presun obálky
+k inému hlasu alebo inej autorite kontext nesedí a dešifrovanie okamžite zlyhá.
+Postup zapečatenia vrátane bezpečného vymazania dočasných kľúčových dát z
+pamäte zachytáva Algoritmus~\ref{alg:seal_envelope}.
 
 \begin{algorithm}[H]
     \caption{Zapečatenie otvorenia do hybridnej obálky ML-KEM-768 / AES-256-GCM}\label{alg:seal_envelope}
@@ -276,29 +332,44 @@ okamžite zlyhá. Postup zapečatenia uvádza Algoritmus~\ref{alg:seal_envelope}
     \Return $(ct_{\mathrm{KEM}}, nonce, ct_{\mathrm{AES}}, tag)$\;
 \end{algorithm}
 
-Verejné záznamy systému (manifest, hlas, potvrdenie nástenky, námietka,
-\acrfull{ack}, agregát a výsledok) podpisujeme algoritmom \acrshort{ml-dsa}-65
-podľa FIPS~204~\cite{fips204}. Dátovú časť \texttt{payload} najprv
-serializujeme do \acrfull{json} s lexikograficky zoradenými kľúčmi bez
-čísel s pohyblivou rádovou čiarkou. Ku každému podpisu sa pripája verzia
-protokolu (\texttt{PQKRYVOS-2}) a názov operácie (\texttt{setup},
-\texttt{ballot}, \texttt{receipt}, \texttt{complaint}, \texttt{board},
-\texttt{ack}, \texttt{aggregate}, \texttt{result}, \texttt{administration}),
-aby sa podpis z jedného kontextu nedal použiť v inom.
+Integritu a pôvod všetkých verejných záznamov systému, teda manifestu, hlasu,
+potvrdenia nástenky, námietky, potvrdenia zhody \acrfull{ack}, agregátu a
+výsledku, chránime postkvantovým digitálnym podpisom \acrshort{ml-dsa}-65 podľa
+štandardu FIPS~204~\cite{fips204}. Verejné podpisové kľúče účastníkov sú pevne
+zaznamenané v manifeste, pričom samotný platný podpis ešte nepreukazuje volebné
+právo a systém prijme iba hlas od vopred schváleného identifikátora voliča. Aby
+rôzne počítače získali pri podpise rovnakého objektu vždy totožnú postupnosť
+bajtov, dátovú časť \texttt{payload} najprv serializujeme do kanonického
+formátu \acrfull{json} s lexikograficky zoradenými kľúčmi bez čísel s pohyblivou
+rádovou čiarkou. Ku každému podpisu sa navyše pripája verzia protokolu
+(\texttt{PQKRYVOS-2}) a názov operácie (\texttt{setup}, \texttt{ballot},
+\texttt{receipt}, \texttt{complaint}, \texttt{board}, \texttt{ack},
+\texttt{aggregate}, \texttt{result}, \texttt{administration}), čím sa predchádza
+zneužitiu platného podpisu v inom kontexte.
 
 \section{Dôkazy s nulovou znalosťou Ligero a overiteľné námietky}\label{sec:ligero_proofs}
 
-Na \acrfull{nizk} dôkazy používame systém Ligero~\cite{ames2017ligero} nad
-poľom Goldilocks. Ligero nevyžaduje dôveryhodné počiatočné nastavenie
-pre konkrétny obvod a spolieha sa len na bezkolízne hašovacie funkcie
-a lineárne kódy. Pri bezpečnostnom parametri $\kappa = 128$ vyžaduje
-článok~\cite{pqkryvos2026} $4\kappa = 512$-bitový hash na odolnosť voči
-kvantovému hľadaniu kolízií, preto náš dôkazový nástroj používa BLAKE2b-512
-v merkleovských listoch aj v \acrfull{bcs} transformácii.
+Hoci sú hlasy rozdelené na podiely a chránené záväzkami, verejnosť potrebuje
+istotu, že volič neodovzdal neplatný obsah, napríklad viacero vybraných možností
+alebo záporný počet hlasov. Túto úlohu plnia \acrfull{nizk} dôkazy, ktoré
+umožňujú overiť pravdivosť matematického vzťahu bez sprístupnenia jeho tajných
+vstupov.
 
-Priebeh volieb pokrýva päť obvodov \acrfull{r1cs} zostavených pre konkrétny
-manifest: \texttt{ballot}, \texttt{dec\_0}, \texttt{dec\_1}, \texttt{dec\_2}
-a \texttt{result}. Ich zapojenie do fáz volieb ukazuje Obrázok~\ref{fig:lifecycle}.
+V systéme používame reálne dôkazy Ligero~\cite{ames2017ligero} nad poľom
+Goldilocks. Ligero nevyžaduje dôveryhodné počiatočné nastavenie pre konkrétny
+obvod a jeho bezpečnosť sa opiera výlučne o bezkolízne hašovacie funkcie a
+lineárne kódy. Pri bezpečnostnom parametri $\kappa = 128$ bitov vyžaduje
+článok~\cite{pqkryvos2026} hašovaciu funkciu dĺžky $4\kappa = 512$ bitov na
+zabezpečenie odolnosti voči kvantovému hľadaniu kolízií. Náš dôkazový nástroj
+preto používa BLAKE2b-512 v merkleovských listoch aj v \acrfull{bcs}
+transformácii, ktorá premieňa interaktívny protokol na neinteraktívny dôkaz.
+
+Aby mohol systém Ligero overovať pravidlá volieb, každá kontrolovaná vlastnosť
+sa prepíše do aritmetického obvodu vyjadreného ako sústava kvadratických rovníc
+\acrfull{r1cs}. Celý priebeh volieb pokrýva päť obvodov zostavených pre
+konkrétny manifest: \texttt{ballot}, \texttt{dec\_0}, \texttt{dec\_1},
+\texttt{dec\_2} a \texttt{result}. Ich zaradenie do štyroch fáz životného cyklu
+volieb ukazuje Obrázok~\ref{fig:lifecycle}.
 
 \begin{figure}[H]
 \centering
@@ -331,28 +402,40 @@ a \texttt{result}. Ich zapojenie do fáz volieb ukazuje Obrázok~\ref{fig:lifecy
 \caption{Štyri fázy životného cyklu volieb a príslušné obvody Ligero}\label{fig:lifecycle}
 \end{figure}
 
-Hlasovací dôkaz \texttt{ballot} overuje len súčet záväzkov $c_0 + c_1 + c_2 = \mathrm{Com}(v, \bar{r})$.
-Neukáže, či volič do obálky pre autoritu $k$ vložil skutočné otvorenie záväzku
-$c_k$. Ak by volič poškodil obálku, autorita ju nemôže dešifrovať. Ak by zas
-autorita mohla hlas vyradiť bez dôkazu, mohla by svojvoľne cenzurovať voličov.
+Hlasovací dôkaz na obvode \texttt{ballot} potvrdzuje, že súčet troch záväzkov
+$c_0 + c_1 + c_2 = \mathrm{Com}(v, \bar{r})$ patrí platnému hlasu. Z dôvodu
+efektívnosti však tento dôkaz nekontroluje obsah jednotlivých šifrovaných
+obálok. Ak by nečestný volič do obálky pre autoritu~$k$ vložil poškodené alebo
+nezodpovedajúce dáta, autorita by ju nevedela otvoriť a nemohla by hlas
+započítať. Naopak, ak by autorita mohla ľubovoľný hlas vyradiť bez dôkazu,
+dokázala by svojvoľne cenzurovať vybraných voličov.
 
-Preto existuje overiteľná námietka založená na dešifrovacom vzťahu
-\acrfull{k-pke} v okruhu $\mathbb{Z}_{3329}[X]/(X^{256}+1)$. Keď autorite $k$
-zlyhá otvorenie obálky alebo $\mathrm{Com}(v_k, r_k) \neq c_k$, použije obvod
-\texttt{dec\_k}, ktorý má pevne zakompilovanú verejnú maticu $\mathbf{A}_{\mathrm{KEM}}$
-a vektor $\mathbf{t}$ jej verejného kľúča. V obvode dokáže existenciu krátkych
-tajných polynómov $\mathbf{s}, \mathbf{e}$ s koeficientmi v $[-2, 2]$, ktoré spĺňajú
+Tento spor rieši mechanizmus overiteľnej námietky založený na dešifrovacom
+vzťahu schémy \acrfull{k-pke} v okruhu $\mathbb{Z}_{3329}[X]/(X^{256}+1)$. Keď
+autorite~$k$ zlyhá dešifrovanie obálky alebo zistí, že
+$\mathrm{Com}(v_k, r_k) \neq c_k$, použije obvod \texttt{dec\_k}. Tento obvod
+obsahuje pevne zakompilovanú verejnú maticu $\mathbf{A}_{\mathrm{KEM}}$ a
+vektor $\mathbf{t}$ verejného kľúča danej autority. Autorita v obvode dokáže
+existenciu krátkych tajných polynómov $\mathbf{s}, \mathbf{e}$ s koeficientmi
+v intervale $[-2, 2]$, ktoré spĺňajú vzťahy
 \begin{align}
     \mathbf{t} &= \mathbf{A}_{\mathrm{KEM}} \cdot \mathbf{s} + \mathbf{e} \pmod{3329}, \\
     z &= v - \mathbf{u}^T \mathbf{s} \pmod{3329}, \qquad
     m = \mathrm{Compress}_1(z).
 \end{align}
-Celočíselné podiely pri redukcii modulo $3329$ sú obmedzené na rozsah $[-8192, 8191]$,
-aby sa rovnica nedala obísť inverziou čísla $3329$ v poli Goldilocks. Námietka
-zverejní 32-bajtovú hodnotu $m$ s dôkazom Ligero. Verejný overovateľ deterministicky
-zopakuje \acrfull{fo} zapuzdrenie \acrshort{ml-kem} pre hodnotu $m$: ak získaný
-ciphertext alebo tag \acrshort{gcm} nesedí, chyba je dokázaná. Ak je obálka v poriadku,
-overovateľ porovná $\mathrm{Com}(v_k, r_k)$ so zverejneným $c_k$ (Algoritmus~\ref{alg:complaint}).
+Celočíselné podiely pri redukcii modulo $3329$ musia byť v obvode obmedzené na
+rozsah $[-8192, 8191]$, aby sa rovnica nedala obísť pomocou inverzie čísla
+$3329$ v poli Goldilocks.
+
+Námietka zverejní iba 32-bajtovú hodnotu $m$ pre konkrétnu spornú obálku spolu
+s dôkazom Ligero, takže tajný kľúč autority ostáva utajený. Verejný overovateľ
+následne zopakuje deterministickú \acrfull{fo} transformáciu zapuzdrenia
+\acrshort{ml-kem} pre zverejnenú hodnotu $m$. Ak opätovne vytvorený šifrový
+text alebo autentifikačný tag \acrshort{gcm} nesedí s obálkou na nástenke,
+chyba obálky je nespochybniteľne dokázaná. Ak sa obálka dešifruje správne,
+overovateľ porovná $\mathrm{Com}(v_k, r_k)$ so zverejneným záväzkom $c_k$.
+Nástenka vyradí hlas až po preukázaní skutočnej chyby a neoprávnenú námietku
+odmietne (Algoritmus~\ref{alg:complaint}).
 
 \begin{algorithm}[H]
     \caption{Tvorba a verejné overenie dôkazu chybného podielu}\label{alg:complaint}
@@ -376,16 +459,25 @@ overovateľ porovná $\mathrm{Com}(v_k, r_k)$ so zverejneným $c_k$ (Algoritmus~
     }
 \end{algorithm}
 
-Po vyriešení námietok podpíše každá autorita potvrdenie \acrshort{ack}
-s hašom \acrshort{sha}-512 celej kanonickej nástenky. Po prijatí troch zhodných
-potvrdení prejde nástenka do stavu \texttt{sealed}. Následne každá autorita
-sčíta svoje otvorenia nevyradených hlasov, zabalí agregát do obálky pre
-autoritu~0 a podpíše ho. Autorita~0 dešifruje všetky tri agregáty, skontroluje
-ich voči sčítaným záväzkom a získa súkromné počty $T$ s náhodnosťou $r$.
-Dôkazom \texttt{result} potvrdí vzťah $C = \mathrm{Com}(T, r)$ bez zverejnenia
-$T$ a $r$. Verejný výstup uvádza iba počet započítaných hlasov a víťazov
-(v parlamentnom režime aj overené rozdelenie strán, preferencií a mandátov
-podľa zákonného kvóra), ako sumarizuje Algoritmus~\ref{alg:result_prove}.
+Po vyriešení všetkých námietok podpíše každá z troch autorít potvrdenie
+\acrshort{ack} s hašom \acrshort{sha}-512 celej kanonickej nástenky. Po prijatí
+troch zhodných potvrdení prejde nástenka do stavu \texttt{sealed}. Každá
+autorita potom sčíta svoje otvorenia nevyradených hlasov, zabalí výsledný
+agregát do obálky \acrshort{ml-kem} adresovanej autorite~0 a podpíše ho.
+
+Autorita~0 dešifruje všetky tri agregáty, skontroluje ich voči súčtom verejných
+záväzkov a získa celkové súkromné počty $T$ so súhrnnou náhodnosťou $r$.
+Dôkazom na obvode \texttt{result} verejne potvrdí vzťah $C = \mathrm{Com}(T, r)$
+a správnosť určených víťazov bez zverejnenia vektorov $T$ a $r$. Pri rovnosti
+najvyšších počtov sú víťazmi všetky zhodné možnosti a voľby bez započítaného
+hlasu majú zoznam víťazov \texttt{[0, 0, 0]}. Verejný záznam výsledku vždy uvádza počet započítaných a vyradených hlasov
+spolu s indikátormi víťazov. V režime \texttt{hidden} ostávajú počty pre
+jednotlivé možnosti pred verejnosťou skryté. V režime \texttt{public} sú k
+výsledku pripojené aj presné počty hlasov pre každého kandidáta v poli
+\texttt{counts}, priamo overené verejnými výstupmi obvodu \texttt{result}.
+Keďže určená autorita~0 tieto počty pri vytváraní dôkazu pozná v oboch
+režimoch, prípadné skrývanie výsledku sa vzťahuje iba na verejnosť, nie na túto
+autoritu. Záverečnú agregáciu sumarizuje Algoritmus~\ref{alg:result_prove}.
 
 \begin{algorithm}[H]
     \caption{Agregácia podielov a vytvorenie dôkazu výsledku volieb}\label{alg:result_prove}
