@@ -160,8 +160,8 @@ sčítacia autorita neskôr predložili zmenenú hodnotu podielu. Na zafixovanie
 hodnôt na verejnej nástenke používame mriežkovú schému záväzkov BDLOP
 (\emph{Baum-Damgård-Lyubashevsky-Oechsner-Peikert})~\cite{baum2018bdlop} v
 parametrizácii z protokolu PQKryvos~\cite{pqkryvos2026}. Záväzok je verejný
-kryptografický údaj vytvorený zo správy a z takzvanej otváracej náhodnosti.
-Náhodnosť plní vlastnosť skrývania, takže nikto nemôže zistiť obsah podielu
+kryptografický údaj vytvorený zo správy a z takzvaného náhodného maskovacieho vektora.
+Tento náhodný vektor plní vlastnosť skrývania, takže nikto nemôže zistiť obsah podielu
 skúšaním možných volieb. Súčasne vlastnosť viazania bráni tomu, aby účastník
 dodatočne otvoril ten istý záväzok na inú správu.
 
@@ -171,9 +171,9 @@ súčtu týchto podielov. Táto vlastnosť umožňuje matematicky spojiť jednot
 hlasy zverejnené na nástenke s konečným agregovaným výsledkom bez odhalenia
 otvorení jednotlivých hlasov.
 
-Výpočty schémy BDLOP prebiehajú v cyklotomickom polynómovom okruhu
+Výpočty schémy BDLOP prebiehajú v okruhu polynómov
 \begin{equation}
-    R_q = \mathbb{F}_q[X] / \Phi_{729}(X), \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
+    R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
 \end{equation}
 Prvky okruhu \gls{rq} reprezentujeme v pamäti ako polia $486$ koeficientov.
 Súčin dvoch takýchto polynómov môže dosiahnuť stupeň až $970$, preto ho musíme
@@ -214,24 +214,24 @@ začiatkom volieb ako verejný náhodný parameter bez tajných otváracích úd
 \caption{Štruktúra verejnej matice $A$ a výpočet homomorfného záväzku BDLOP}\label{fig:bdlop_matrix}
 \end{figure}
 
-Záväzok \gls{com} k správe $x \in R_q$ s vektorom otváracej náhodnosti
+Záväzok \gls{com} k správe $x \in R_q$ s náhodným vektorom
 $r = (r^{(0)}, \dots, r^{(12)}) \in R_q^{13}$ má tvar
 \begin{equation}
     \mathrm{Com}(x, r) = A \cdot r + (0, 0, 0, 0, 0, 0, x)^T \in R_q^7.
 \end{equation}
 Správa $x$ sa pripočítava iba k siedmemu riadku výsledku. Každý koeficient
-otváracej náhodnosti $r$ jedného podielu volíme z malej množiny $\{-1, 0, 1\}$.
+náhodného vektora $r$ jedného podielu volíme z malej množiny $\{-1, 0, 1\}$.
 Vďaka linearite maticového súčinu platí pre tri podiely jedného hlasu aditívna
 homomorfia
 \begin{equation}
     c_0 + c_1 + c_2 = \mathrm{Com}(v_0, r_0) + \mathrm{Com}(v_1, r_1) + \mathrm{Com}(v_2, r_2)
                     = \mathrm{Com}(v, \bar{r}),
 \end{equation}
-kde súčet otváracích náhodností \gls{rbar} $= r_0 + r_1 + r_2$ má všetky
+kde súčet náhodných vektorov \gls{rbar} $= r_0 + r_1 + r_2$ má všetky
 koeficienty v intervale $[-3, 3]$. Pri spočítaní najviac $1000$ hlasov
-neprekročia koeficienty výslednej agregovanej náhodnosti hranicu $\pm 3000$.
+neprekročia koeficienty výsledného agregovaného náhodného vektora hranicu $\pm 3000$.
 Toto ohraničenie noriem je nevyhnutnou podmienkou bezpečnosti. Ak by koeficienty
-náhodnosti mohli nadobúdať ľubovoľné hodnoty v poli $\mathbb{F}_q$, riešením
+náhodného vektora mohli nadobúdať ľubovoľné hodnoty v poli $\mathbb{F}_q$, riešením
 bežnej lineárnej sústavy by sa dalo nájsť falošné otvorenie pre akúkoľvek
 správu. Obvody R1CS preto v každej fáze protokolu prísne overujú povolený
 rozsah koeficientov. Postup výpočtu záväzku uvádza Algoritmus~\ref{alg:bdlop_commit}.
@@ -241,7 +241,7 @@ rozsah koeficientov. Postup výpočtu záväzku uvádza Algoritmus~\ref{alg:bdlo
     \small
     \KwIn{$A_1' \in R_q^{6 \times 7}, A_2' \in R_q^{1 \times 6}$, verejná matica záväzku}
     \KwIn{$x \in R_q$, vektor správy (podiel alebo agregát)}
-    \KwIn{$r \in R_q^{13}$, centrovaná otváracia náhodnosť}
+    \KwIn{$r \in R_q^{13}$, centrovaný náhodný vektor}
     \KwOut{$c = (c^{(0)}, \dots, c^{(6)}) \in R_q^7$, verejný záväzok}
     \For{$row = 0$ \KwTo $5$}{
         $acc \leftarrow r^{(7 + row)}$\; \tcp{Implicitný blok identity $I_6$}
@@ -411,7 +411,7 @@ započítať. Naopak, ak by autorita mohla ľubovoľný hlas vyradiť bez dôkaz
 dokázala by svojvoľne cenzurovať vybraných voličov.
 
 Tento spor rieši mechanizmus overiteľnej námietky založený na dešifrovacom
-vzťahu schémy \acrfull{k-pke} v okruhu $\mathbb{Z}_{3329}[X]/(X^{256}+1)$. Keď
+vzťahu schémy \acrfull{k-pke} v okruhu polynómov $\frac{\mathbb{Z}_{3329}[X]}{X^{256}+1}$. Keď
 autorite~$k$ zlyhá dešifrovanie obálky alebo zistí, že
 $\mathrm{Com}(v_k, r_k) \neq c_k$, použije obvod \texttt{dec\_k}. Tento obvod
 obsahuje pevne zakompilovanú verejnú maticu $\mathbf{A}_{\mathrm{KEM}}$ a
@@ -466,7 +466,7 @@ autorita potom sčíta svoje otvorenia nevyradených hlasov, zabalí výsledný
 agregát do obálky \acrshort{ml-kem} adresovanej autorite~0 a podpíše ho.
 
 Autorita~0 dešifruje všetky tri agregáty, skontroluje ich voči súčtom verejných
-záväzkov a získa celkové súkromné počty $T$ so súhrnnou náhodnosťou $r$.
+záväzkov a získa celkové súkromné počty $T$ so súhrnným náhodným vektorom $r$.
 Dôkazom na obvode \texttt{result} verejne potvrdí vzťah $C = \mathrm{Com}(T, r)$
 a správnosť určených víťazov bez zverejnenia vektorov $T$ a $r$. Pri rovnosti
 najvyšších počtov sú víťazmi všetky zhodné možnosti a voľby bez započítaného

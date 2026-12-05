@@ -58,7 +58,7 @@ Kód navyše obsahuje prenosnú čisto 64-bitovú vetvu (overovanú samostatným
 testom \texttt{vote-bdlop-portable}), ktorá delí operandy na 32-bitové polovice
 a využíva vlastnosť modulu Goldilocks $2^{64} \equiv 2^{32} - 1 \pmod q$.
 
-Pri násobení verejného polynómu $a$ a otváracej náhodnosti $b$ najprv
+Pri násobení verejného polynómu $a$ a zložky náhodného vektora $b$ najprv
 vypočítame priamu konvolúciu dĺžky $2 \cdot 486 - 1 = 971$. Následne v cykle
 od najvyššieho stupňa $i = 970$ po $i = 486$ odpočítame koeficient pri $X^i$
 od pozícií $i - 486$ a $i - 243$ podľa redukčného polynómu
@@ -106,7 +106,7 @@ a Výpis~\ref{lst:fast_goldilocks}).
     \KwOut{$R = V \bmod q$, kanonický zvyšok v $[0, q - 1]$}
     $fold_1 \leftarrow low + high \cdot r$\; \tcp{Použije $2^{64} \equiv 2^{32}-1 \pmod q$}
     $low_1 \leftarrow fold_1 \bmod 2^{64}$\;
-    $high_1 \leftarrow \lfloor fold_1 / 2^{64} \rfloor$\;
+    $high_1 \leftarrow \left\lfloor \frac{fold_1}{2^{64}} \right\rfloor$\;
     $R \leftarrow (low_1 + high_1 \cdot r) \bmod 2^{64}$\;
     \If{$R < low_1$}{
         $R \leftarrow R + r$\; \tcp{Prenos zo 64-bitového súčtu}
@@ -190,7 +190,7 @@ for (var group = 0; group < groups; group++) {
 \end{minted}
 
 V súbore \texttt{pqkryvos.circom} spája šablóna \texttt{CheckedCommitment}
-overenie rozsahu koeficientov otváracej náhodnosti komponentom
+overenie rozsahu koeficientov náhodného vektora komponentom
 \texttt{SignedBound}, doprednú \acrshort{fft}, násobenie s predpočítanou
 transformáciou verejnej matice $A$, inverznú \acrshort{fft} a redukciu podľa
 $\Phi_{729}$. Šablóna \texttt{FullBallot} potom pre trojkandidátový lístok vynúti
