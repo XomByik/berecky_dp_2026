@@ -104,43 +104,14 @@ zároveň obsahuje primitívny koreň jednotky rádu $2^{32}$ odvodený z gener�
 $7$, vďaka čomu možno počítať presnú \acrfull{fft} bez čísel s pohyblivou
 rádovou čiarkou.
 
-\subsection{Formáty hlasovacích lístkov}
+\subsection{Formát hlasovacieho lístka}
 
 Každý hlas má v systéme podobu usporiadaného vektora $486$ čísel z poľa
-$\mathbb{F}_q$. Systém podporuje dva formáty hlasovacích lístkov, ktorých
-základné parametre porovnáva Tabuľka~\ref{tab:ballot_formats}.
-
-\begin{table}[H]
-\centering
-\caption{Porovnanie podporovaných formátov hlasovacích lístkov}\label{tab:ballot_formats}
-\small
-\begin{tabularx}{\textwidth}{@{}p{3.4cm}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
-\toprule
-\textbf{Formát} & \textbf{Štruktúra voľby} & \textbf{Kódovanie do vektora dĺžky 486} \\
-\midrule
-Trojmožnostný & 1 z 3 možností ($c \in \{0, 1, 2\}$) & Kódovanie \emph{one-hot} na prvých troch pozíciách, zvyšok sú nuly \\
-Parlamentný & 1 z 5 strán a 0 až 4 krúžky zo 150 kandidátov & 755 bitov zbalených po piatich do 151 blokov po 11 bitov \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-V trojmožnostnom formáte využívame kódovanie \emph{one-hot}, pri ktorom sa na
-pozíciu zvolenej možnosti $c \in \{0, 1, 2\}$ uloží jednotka ($v[c] = 1$) a
-všetky ostatné prvky vektora ostanú nulové. Prvé tri zložky tak majú tvar
-$[1, 0, 0]$, $[0, 1, 0]$ alebo $[0, 0, 1]$ a zvyšné miesta do dĺžky $486$
-vypĺňajú nuly.
-
-Parlamentný formát modeluje voľby do Národnej rady Slovenskej republiky s
-piatimi stranami a $150$ kandidátmi na stranu, čo predstavuje spolu $755$
-binárnych indikátorov. Prvých päť bitov vyberá práve jednu stranu a zvyšných
-$750$ bitov zaznamenáva $0$ až $4$ prednostné hlasy v rámci nej. Aby sa všetkých
-$755$ počítadiel zmestilo do jedného vektora dĺžky $486$, ukladáme ich po
-piatich do $151$ blokov po $11$ bitov:
-\begin{equation}
-    v\!\left[\left\lfloor \frac{i}{5} \right\rfloor\right] = \sum_{j=0}^{4} s_{5\left\lfloor \frac{i}{5} \right\rfloor + j} \cdot 2^{11j},
-\end{equation}
-kde $s_k \in \{0, 1\}$. Keďže limit obvodov je $1000$ hlasov a $2^{11} = 2048 > 1000$,
-pri sčítavaní hlasov nedôjde k prenosu do susedného 11-bitového poľa.
+$\mathbb{F}_q$ s kódovaním \emph{one-hot}. Na pozíciu zvoleného kandidáta
+$c \in \{0, 1, 2\}$ sa uloží jednotka ($v[c] = 1$) a všetky ostatné prvky
+vektora ostanú nulové. Prvé tri zložky tak majú tvar $[1, 0, 0]$, $[0, 1, 0]$
+alebo $[0, 0, 1]$ a zvyšné miesta do dĺžky $486$ vypĺňajú nuly. Prázdny hlas,
+dve vybrané možnosti ani nenulové doplnenie nespĺňajú podmienky platnosti.
 
 \subsection{Rozdelenie hlasu na tri tajné podiely}
 
@@ -394,7 +365,7 @@ použiť platný podpis z jedného kroku v inom kontexte.
 \subsection{Dôkazový systém Ligero a obvody R1CS}
 
 Aby sa do volieb nedostali neplatné hlasy, napríklad dve vybrané možnosti alebo
-nepovolený počet krúžkov, každý kľúčový krok dopĺňajú \acrfull{nizk} dôkazy.
+prázdny hlas, každý kľúčový krok dopĺňajú \acrfull{nizk} dôkazy.
 Využívame systém Ligero~\cite{ames2017ligero} nad poľom Goldilocks, ktorý
 nevyžaduje dôveryhodné počiatočné nastavenie a opiera sa iba o bezkolízne
 hašovacie funkcie a lineárne kódy. Pri bezpečnostnom parametri $\kappa = 128$
@@ -418,7 +389,7 @@ cyklu volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
 \midrule
 \texttt{ballot} & Hlasovanie & Súčet troch záväzkov patrí platnému hlasu a maskovací vektor leží v intervale $[-3, 3]$ \\
 \texttt{dec\_0}, \texttt{dec\_1}, \texttt{dec\_2} & Kontrola & Autorita správne dešifrovala obálku \acrshort{ml-kem} svojím tajným kľúčom na semeno $m$ \\
-\texttt{result} & Uzavretie & Sčítaný záväzok zodpovedá súčtu $T$, maskovací vektor nepresahuje $\pm 3000$ a zoznam víťazov sedí \\
+\texttt{result} & Uzavretie & Sčítaný záväzok zodpovedá súčtu $T$, maskovací vektor nepresahuje $\pm 3000$, zoznam víťazov sedí a v režime \texttt{public} aj počty kandidátov \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -519,12 +490,15 @@ autoritu~0 a podpíše ho.
 Autorita~0 dešifruje všetky tri agregáty, vďaka homomorfnému sčítaniu ich
 skontroluje voči sčítaným záväzkom a získa celkové súkromné počty $T$ so
 súhrnným maskovacím vektorom $r$. Dôkazom na obvode \texttt{result} potvrdí
-vzťah $C = \mathrm{Com}(T, r)$ bez zverejnenia $T$ a $r$. Verejný výsledok tak
-uvádza iba počet započítaných hlasov a víťazov (pri rovnosti najvyšších počtov
-všetky zhodné možnosti, pri nulovej účasti \texttt{[0, 0, 0]} a v parlamentnom
-režime aj overené rozdelenie strán, preferencií a mandátov podľa zákonného
-kvóra). Keďže počty $T$ pozná pri tvorbe dôkazu iba autorita~0, skrývanie
-počtov platí voči verejnosti (Algoritmus~\ref{alg:result_prove}).
+vzťah $C = \mathrm{Com}(T, r)$ bez zverejnenia $r$ a bez odhalenia jednotlivých
+hlasov. Verejný výsledok vždy uvádza celkový počet započítaných a vyradených
+hlasov a zoznam víťazov (pri rovnosti najvyšších počtov všetky zhodné možnosti,
+pri nulovej účasti \texttt{[0, 0, 0]}). Podľa nastavenia volieb v manifeste
+zostávajú počty pre jednotlivých kandidátov pred verejnosťou skryté (režim
+\texttt{hidden}) alebo sú overene zverejnené v poli \texttt{counts} (režim
+\texttt{public}). Keďže počty $T$ pozná pri tvorbe dôkazu autorita~0 v oboch
+režimoch, prípadné skrývanie počtov platí voči verejnosti
+(Algoritmus~\ref{alg:result_prove}).
 
 \begin{algorithm}[H]
     \caption{Agregácia podielov a vytvorenie dôkazu výsledku volieb}\label{alg:result_prove}
