@@ -37,20 +37,29 @@ Circom~2.2.3~\cite{circom_docs} & Kompilácia aritmetických obvodov do systému
 
 \subsection{Organizácia zdrojového kódu}
 
-Zdrojové súbory sú rozdelené do prehľadných vrcholových priečinkov podľa
-funkčných vrstiev. Celé jadro v jazyku C++20 leží v priečinku \texttt{src/}:
-aritmetika záväzkov a transformácia \acrshort{fft} v \texttt{bdlop.cpp},
-kryptografické primitívy a nastavenie \acrshort{tls}~1.3 v \texttt{crypto.cpp},
-vzťah \acrshort{k-pke} v \texttt{mlkem\_relation.cpp}, pravidlá protokolu v
-\texttt{pqkryvos.cpp}, príprava parametrov v \texttt{setup.cpp}, server autority
-spolu s verejnou nástenkou v \texttt{server.cpp} a klientsky program v
-\texttt{client.cpp}.
+Zdrojové súbory sú rozdelené do troch vrcholových priečinkov podľa funkčných
+vrstiev. Celá aplikácia v jazyku C++20 s oddelenými hlavičkovými súbormi leží v
+priečinku \texttt{src/}: vstupný bod a terminálové menu v \texttt{main.cpp},
+verejná nástenka v \texttt{board.h}/\texttt{board.cpp}, server autority v
+\texttt{server.h}/\texttt{server.cpp}, klient v
+\texttt{client.h}/\texttt{client.cpp}, príprava volieb v
+\texttt{setup.h}/\texttt{setup.cpp}, pravidlá protokolu v
+\texttt{pqkryvos.h}/\texttt{pqkryvos.cpp}, kryptografia a generovanie
+certifikátov \acrshort{tls} v \texttt{crypto.h}/\texttt{crypto.cpp}, aritmetika
+záväzkov v \texttt{bdlop.h}/\texttt{bdlop.cpp}, vzťah \acrshort{k-pke} v
+\texttt{mlkem\_relation.h}/\texttt{mlkem\_relation.cpp} a rozbaľovanie
+vnorených nástrojov do operačnej pamäte v
+\texttt{runtime\_bundle.h} a \texttt{runtime\_bundle.cpp}.
 
-Obvody Circom sú uložené v priečinku \texttt{circuits/} a natívny riešiteľ s
-dokazovacím programom \texttt{pqvote-proof} v priečinku \texttt{proof/}.
-Kompletnú stromovú štruktúru uvádza Príloha~\ref{app:structure}. Zostavenie a
-testovanie riadi súbor \texttt{Makefile} príkazmi \texttt{make},
-\texttt{make test} a \texttt{make demo}.
+Obvody Circom, dôkazový program \texttt{pqvote-proof} aj externé knižnice sú
+sústredené v priečinku \texttt{libs/} (\texttt{libs/circuits/},
+\texttt{libs/proof/}, \texttt{libs/headers/} a \texttt{libs/pqkryvos/}).
+Kompletnú stromovú štruktúru uvádza Príloha~\ref{app:structure}. Príkaz
+\texttt{make} zostaví jediný samostatný spustiteľný súbor
+\texttt{build/pqkryvos} so staticky prilinkovanými knižnicami a vnorenými
+nástrojmi rozbaľovanými za behu do operačnej pamäte (\texttt{memfd\_create} a
+\texttt{/dev/shm}), pričom po preklade automaticky vyčistí dočasné prekladové
+súbory.
 
 \section{Aritmetika poľa Goldilocks a záväzkov BDLOP}\label{sec:impl_bdlop}
 
@@ -284,8 +293,9 @@ void configure_post_quantum_tls(struct ssl_ctx_st *context) {
 
 \subsection{Bezpečné ukladanie stavu a idempotentnosť nástenky}
 
-Verejná nástenka aj server autority v súbore \texttt{src/server.cpp}
-chránia všetky zápisy mutexom \texttt{node.mutex}. Metóda \texttt{Node::save}
+Verejná nástenka (\texttt{src/board.cpp}) a server autority
+(\texttt{src/server.cpp}) chránia všetky zápisy mutexom \texttt{node.mutex}.
+Metóda \texttt{Node::save}
 zapisuje skomprimovaný stav (\texttt{protocol-state.json.zst}) do dočasného
 súboru s právami \texttt{0600}, vynúti zápis dát aj adresára na disk a až po
 atomickom premenovaní vymení stav v pamäti, čo chráni dáta pri páde procesu.
@@ -296,7 +306,7 @@ potvrdenie, môže presne rovnaký hlas odoslať znova aj po uzavretí hlasovani
 nástenka mu vráti pôvodné potvrdenie. Odlišný hlas toho istého voliča alebo
 opakovane použitý šifrový text systém odmietne.
 
-\codecaption{Idempotentné prijatie hlasu na nástenke v \texttt{src/server.cpp}}\label{lst:board_cast}
+\codecaption{Idempotentné prijatie hlasu na nástenke v \texttt{src/board.cpp}}\label{lst:board_cast}
 \begin{minted}[frame=single]{cpp}
 Json cast(Node &node, const Json &record) {
     if (node.index != 0)
@@ -323,36 +333,35 @@ Json cast(Node &node, const Json &record) {
 
 \section{Používanie aplikácie}\label{sec:usage_cli}
 
-Výslednú aplikáciu tvoria tri programy v priečinku \texttt{build/}:
-\texttt{vote-setup}, \texttt{vote-node} a \texttt{vote-client}. Pred spustením
-volieb vygenerujeme parametre, preložíme obvody, podpíšeme manifest a pripravíme
-postkvantové certifikáty \acrshort{tls} (Výpis~\ref{lst:cli_setup}).
+Výslednú aplikáciu tvorí jediný samostatný spustiteľný súbor
+\texttt{build/pqkryvos}, ktorý spája prípravu volieb, generovanie certifikátov
+\acrshort{tls}, server autority, verejnú nástenku aj klienta. Pri spustení bez
+argumentov zobrazí interaktívne terminálové menu, prípadne prijíma priame
+prepínače príkazového riadka (Výpis~\ref{lst:cli_setup}).
 
 \codecaption{Príprava artefaktov volieb a postkvantových TLS certifikátov}\label{lst:cli_setup}
 \begin{minted}[frame=single]{bash}
-./build/vote-setup build/pqkryvos-artifacts 3 hidden
-bash scripts/build_protocol.sh build/pqkryvos-artifacts
-./build/vote-setup finalize build/pqkryvos-artifacts
-bash scripts/generate_dev_certs.sh certs/demo-01
+./build/pqkryvos --setup election-01 3 hidden
+./build/pqkryvos --certs certs/demo-01
 \end{minted}
 
-Posledný argument pri \texttt{vote-setup} volí režim vyhodnotenia výsledku
+Posledný argument pri \texttt{--setup} volí režim vyhodnotenia výsledku
 (\texttt{hidden} pre skryté počty alebo \texttt{public} pre presné počty
-jednotlivých kandidátov). Po spustení troch uzlov \texttt{vote-node} na portoch
-$8540$, $8541$ a $8542$ volič vytvorí a odošle hlas (príkazmi \texttt{create}
-a \texttt{cast} alebo jedným príkazom \texttt{create-cast}), po hlasovaní
-autorita voľby uzavrie a výsledok možno verejne overiť (Výpis~\ref{lst:cli_vote}).
-Klient vypíše výsledok v termináli bez diakritiky. Úplný postup použitia v
-príkazovom riadku uvádza Príloha~\ref{app:user.manual}.
+jednotlivých kandidátov). Po spustení troch uzlov prepínačom \texttt{--node} na
+portoch $8540$, $8541$ a $8542$ volič vytvorí a odošle hlas (prepínačom
+\texttt{--client}), po hlasovaní autorita voľby uzavrie a výsledok možno
+verejne overiť (Výpis~\ref{lst:cli_vote}). Celý priebeh možno spustiť aj jedným
+príkazom \texttt{./build/pqkryvos --demo public}. Klient vypíše výsledok v
+termináli bez diakritiky. Úplný postup použitia uvádza
+Príloha~\ref{app:user.manual}.
 
 \codecaption{Príprava hlasu, registrácia, uzavretie a overenie výsledku}\label{lst:cli_vote}
 \begin{minted}[frame=single]{bash}
-./build/vote-client build/pqkryvos-artifacts create voter-001 \
-  build/pqkryvos-artifacts/private/voters/voter-001.sk 1 ballot.json
-./build/vote-client build/pqkryvos-artifacts cast \
+./build/pqkryvos --client election-01 create voter-001 \
+  election-01/private/voters/voter-001.sk 1 ballot.json
+./build/pqkryvos --client election-01 cast \
   certs/demo-01/ca.pem ballot.json receipt.json
-./build/vote-client build/pqkryvos-artifacts finish \
-  certs/demo-01/ca.pem build/pqkryvos-artifacts/private/authority.sk \
-  result.json
-./build/vote-client build/pqkryvos-artifacts verify result.json receipt.json
+./build/pqkryvos --client election-01 finish \
+  certs/demo-01/ca.pem election-01/private/authority.sk result.json
+./build/pqkryvos --client election-01 verify result.json receipt.json
 \end{minted}

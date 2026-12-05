@@ -2,55 +2,64 @@
 
 \chapter{Používateľská príručka k volebnému systému}\label{app:user.manual}
 
-Príloha opisuje zostavenie projektu, spustenie testov a vykonanie lokálnych
-volieb z príkazového riadka s voľbou skrytých alebo verejných počtov
-kandidátov. Všetky terminálové výpisy a skripty pracujú bez diakritiky.
+Príloha opisuje zostavenie samostatnej binárky \texttt{build/pqkryvos} a
+vykonanie lokálnych volieb z príkazového riadka s voľbou skrytých alebo
+verejných počtov kandidátov. Všetky terminálové výpisy a prepínače pracujú bez
+diakritiky.
 
-\section{Požadované nástroje a závislosti}
+\section{Požadované nástroje na preklad}
 
-Na preklad aplikácie a dôkazového nástroja v Linuxe alebo \acrfull{wsl}~2
-(Ubuntu) nainštalujte vývojové balíky vrátane prekladača GCC~14 pre
-knižnicu Ligero a nástroja Circom~2.2.3 pre obvody:
+Na preklad aplikácie v Linuxe alebo \acrfull{wsl}~2 (Ubuntu) nainštalujte
+vývojové balíky vrátane prekladača GCC~14 pre knižnicu Ligero a kompilátora
+Circom~2.2.3:
 
 \begin{minted}[frame=single]{bash}
 sudo apt install build-essential cmake git pkg-config libssl-dev \
-  libgmp-dev libboost-program-options-dev libsimdjson-dev libsodium-dev \
-  jq iproute2 g++-14
+  libgmp-dev libboost-program-options-dev libsodium-dev zlib1g-dev g++-14
 \end{minted}
 
-Po stiahnutí repozitára inicializujte submodul knižnice PQKryvos a spustite
-zostavenie s testami:
+Po stiahnutí repozitára inicializujte submodul knižnice PQKryvos a zostavte
+samostatný spustiteľný súbor:
 
 \begin{minted}[frame=single]{bash}
 git submodule update --init --recursive
-make test JOBS=4
+make JOBS=4
 \end{minted}
 
-\section{Spustenie troch autorít a testovacích volieb}
+Po skončení prekladu sa pracovné súbory v priečinku \texttt{build/} automaticky
+odstránia a ostane iba jediný spustiteľný súbor \texttt{build/pqkryvos}. Na
+cieľovom systéme Linux potom netreba inštalovať žiadne dodatočné knižnice ani
+kompilátor Circom, pretože všetky nástroje sa za behu rozbalia priamo do
+operačnej pamäte.
 
-Interaktívnu terminálovú ukážku s výberom režimu výsledku (\texttt{hidden}
-alebo \texttt{public}) a voľby jednotlivých voličov spustíte príkazom
-\texttt{make demo}, ktorý zavolá skript \texttt{run\_demo.sh}. Na rýchly
-neinteraktívny beh možno režim zadať vopred cez premennú prostredia
-\texttt{TALLY\_MODE=public make demo}.
+\section{Interaktívne menu a spustenie volieb}
 
-Pri ručnom postupe najprv pripravte parametre volieb (\texttt{hidden} pre
-skryté počty alebo \texttt{public} pre zobrazenie presných počtov kandidátov),
-preložte obvody, podpíšte manifest a vytvorte \acrshort{tls} certifikáty:
+Po spustení \texttt{./build/pqkryvos} bez argumentov sa zobrazí interaktívne
+terminálové menu so všetkými operáciami (kompletné lokálne demo, príprava
+volieb, generovanie certifikátov, spustenie autority, hlasovanie, uzavretie a
+overenie výsledku). Rýchlu ukážku v oboch režimoch možno spustiť priamo
+prepínačom \texttt{--demo}:
 
 \begin{minted}[frame=single]{bash}
-./build/vote-setup build/pqkryvos-artifacts 3 public
-bash scripts/build_protocol.sh build/pqkryvos-artifacts
-./build/vote-setup finalize build/pqkryvos-artifacts
-bash scripts/generate_dev_certs.sh certs/demo-01
+./build/pqkryvos --demo public 1,1,0
+./build/pqkryvos --demo hidden 1,1,0
+\end{minted}
+
+Pri ručnom postupe najprv pripravte parametre volieb (\texttt{hidden} pre
+skryté počty alebo \texttt{public} pre zobrazenie presných počtov kandidátov)
+a vygenerujte lokálne certifikáty \acrshort{tls} podpísané algoritmom
+\acrshort{ml-dsa}-65:
+
+\begin{minted}[frame=single]{bash}
+./build/pqkryvos --setup election-01 3 public
+./build/pqkryvos --certs certs/demo-01
 \end{minted}
 
 Následne otvorte tri terminály a v každom spustite jednu autoritu s jej
 priečinkom kľúčov a portom ($8540$ až $8542$):
 
 \begin{minted}[frame=single]{bash}
-./build/vote-node build/pqkryvos-artifacts \
-  build/pqkryvos-artifacts/private/node_0 0 8540 \
+./build/pqkryvos --node election-01 election-01/private/node_0 0 8540 \
   certs/demo-01/server.pem certs/demo-01/server-key.pem
 \end{minted}
 
@@ -60,14 +69,12 @@ alebo $2$), voľby sa uzavrú príkazom \texttt{finish} a výsledok možno
 verejne overiť príkazom \texttt{verify}:
 
 \begin{minted}[frame=single]{bash}
-./build/vote-client build/pqkryvos-artifacts create-cast voter-001 \
-  build/pqkryvos-artifacts/private/voters/voter-001.sk \
+./build/pqkryvos --client election-01 create-cast voter-001 \
+  election-01/private/voters/voter-001.sk \
   1 ballot-001.json certs/demo-01/ca.pem receipt-001.json
-./build/vote-client build/pqkryvos-artifacts finish \
-  certs/demo-01/ca.pem build/pqkryvos-artifacts/private/authority.sk \
-  result.json
-./build/vote-client build/pqkryvos-artifacts verify \
-  result.json receipt-001.json
+./build/pqkryvos --client election-01 finish \
+  certs/demo-01/ca.pem election-01/private/authority.sk result.json
+./build/pqkryvos --client election-01 verify result.json receipt-001.json
 \end{minted}
 
 Príkazy \texttt{finish} a \texttt{verify} vypíšu v termináli textový súhrn
