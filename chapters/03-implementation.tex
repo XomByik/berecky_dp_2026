@@ -220,8 +220,8 @@ koeficientov maskovacieho vektora, prevedie ho cez \acrshort{fft}, vynásobí s
 predpočítanou transformáciou verejných parametrov záväzku, vykoná inverznú
 \acrshort{fft} a výsledok zredukuje podľa $\Phi_{729}$. Šablóna
 \texttt{FullBallot} potom pre trojmožnostný hlas vynúti podmienky
-$v_i(v_i - 1) = 0$ a $\sum_{i=0}^{2} v_i = 1$. Obvod výsledku \texttt{result}
-obdobne overuje zhodu agregovaného záväzku s celkovými počtami a správnosť
+$v_i(v_i - 1) = 0$ a $v_0 + v_1 + v_2 = 1$. Obvod výsledku \texttt{result}
+obdobne overuje zhodu súhrnného záväzku s celkovými počtami a správnosť
 určených víťazov, pričom v režime \texttt{public} viaže na verejné vstupy aj
 samotné počty jednotlivých kandidátov.
 
@@ -269,8 +269,8 @@ Aby nebolo nutné pri nasadení spravovať samostatné binárky a skripty, modul
 operačnej pamäte a dočasné pracovné adresáre po dokončení operácie vymaže.
 
 Integritu použitých súborov stráži trieda \texttt{Protocol} vo dvoch krokoch.
-Pri spustení programu skontroluje podpis manifestu, hash dôkazového modulu a
-verejné parametre záväzkov v súbore \texttt{bdlop.json}. Jednotlivé súbory
+Pri spustení programu skontroluje podpis manifestu volieb, hash dôkazového
+modulu a verejné parametre záväzkov v súbore \texttt{bdlop.json}. Jednotlivé súbory
 obvodov (\texttt{\_constraints.json}, \texttt{.log}, \texttt{.sym}) sa hašujú
 až pred konkrétnou operáciou a po nej, aby bežné hlasovanie neoverovalo
 nepoužívané obvody dešifrovania.

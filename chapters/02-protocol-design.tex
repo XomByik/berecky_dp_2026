@@ -1,10 +1,11 @@
 \chapter{Návrh protokolu PQKryvos}\label{ch:protocol_design}
 
 Praktická časť práce nadväzuje na teoretický prehľad a realizuje postkvantový
-volebný systém založený na plnoprahovom protokole PQKryvos~\cite{pqkryvos2026}
-pre tri možnosti a tri sčítacie autority. Protokol spája tri kryptografické
-mechanizmy, konkrétne aditívne zdieľanie tajomstva nad konečným poľom,
-mriežkové záväzky a neinteraktívne dôkazy s nulovou znalosťou.
+volebný systém založený na protokole PQKryvos~\cite{pqkryvos2026} pre tri
+možnosti a tri sčítacie autority, ktoré pri sčítavaní spolupracujú v režime
+3~z~3. Protokol spája tri kryptografické mechanizmy, konkrétne aditívne
+zdieľanie tajomstva nad konečným poľom, mriežkové záväzky a neinteraktívne
+dôkazy s nulovou znalosťou.
 
 Protokol nevyžaduje dôveryhodné počiatočné nastavenie, takže pri príprave
 dôkazového systému nevzniká žiadne skryté tajomstvo. Podľa nastavenia volieb sa
@@ -20,31 +21,38 @@ Aby tajnosť a priebeh volieb nezáviseli od jediného servera, systém rozdeľu
 úlohy medzi štyri samostatné subjekty:
 
 \begin{itemize}
-    \item volebná autorita pripravuje voľby pred ich začiatkom, generuje
+    \item volebná autorita~-- pripravuje voľby pred ich začiatkom, generuje
     spoločné verejné parametre, schvaľuje zoznam verejných podpisových kľúčov
-    oprávnených voličov a podpisuje nemenný manifest nastavení, pričom jej
-    administratívny podpis je oddelený od podpisov sčítacích autorít a slúži
-    aj na uzavretie hlasovania,
-    \item volič zakóduje svoju voľbu do číselného vektora, rozdelí ho na tri
+    oprávnených voličov a podpisuje nemenný konfiguračný dokument volieb (ďalej
+    len manifest), pričom jej administratívny podpis je oddelený od podpisov
+    sčítacích autorít a slúži aj na uzavretie hlasovania,
+    \item volič~-- zakóduje svoju voľbu do číselného vektora, rozdelí ho na tri
     náhodne pôsobiace podiely, pre každý vypočíta záväzok a šifrovanú obálku,
     priloží spoločný \acrfull{zkp} platnosti hlasu, celý balík podpíše svojím
     kľúčom a odošle na verejnú nástenku,
-    \item verejná nástenka (\acrshort{bb}) prijíma podpísané hlasy, overuje
+    \item verejná nástenka (\acrshort{bb})~-- prijíma podpísané hlasy, overuje
     oprávnenosť voliča, podpis, platnosť dôkazu aj duplicity a vracia podpísané
     registračné potvrdenie, pričom v lokálnej ukážke ju prevádzkuje autorita~0,
-    \item sčítacie autority tvoria trojicu nezávislých uzlov
+    \item sčítacie autority~-- tvoria trojicu nezávislých uzlov
     ($k \in \{0, 1, 2\}$) s vlastným podpisovým a dešifrovacím kľúčom, ktoré po
     skončení hlasovania preveria iba svoje podiely, prípadné chyby doložia
     overiteľnou námietkou a pri zhode podpíšu potvrdenie uzavretej sady.
 \end{itemize}
 
+Manifest volieb združuje všetky nemenné pravidlá a verejné údaje daných volieb,
+najmä identifikátor volieb, zvolený režim zverejnenia výsledku, verejné
+kryptografické parametre, odtlačky overovacích obvodov a verejné kľúče
+sčítacích autorít aj oprávnených voličov. Vďaka podpisu volebnej autority si
+každý účastník vie overiť, že pracuje s rovnakými a nezmenenými parametrami.
+
 \subsection{Model dôvery a prenos dát}
 
-Systém pracuje v plnoprahovom modeli. Na samotné odovzdanie hlasu stačí
-voličovi spojenie s verejnou nástenkou, no na obnovenie konečných výsledkov sa
-musia zapojiť všetky tri sčítacie autority. Ak jedna autorita chýba alebo
-neposkytne svoj agregovaný podiel, výsledok nemožno zrekonštruovať. Súčasne
-platí, že ani dve autority spoločne nedokážu odhaliť obsah žiadneho hlasu.
+Systém pracuje v prahovom modeli 3~z~3, označovanom aj ako model s plným prahom.
+Na samotné odovzdanie hlasu stačí voličovi spojenie s verejnou nástenkou, no na
+zistenie konečných výsledkov sa musia zapojiť všetky tri sčítacie autority. Ak
+jedna autorita chýba alebo neposkytne svoj čiastkový súčet podielov, výsledok
+nemožno zrekonštruovať. Súčasne platí, že ani dve autority spoločne nedokážu
+odhaliť obsah žiadneho hlasu.
 
 Komunikácia medzi klientom a uzlami prebieha cez \acrfull{https} s vynúteným
 protokolom \acrfull{tls}~1.3~\cite{rfc8446}. Pri lokálnom prenose sa vyžaduje
@@ -76,11 +84,11 @@ Architektúru systému a tok údajov zobrazuje Obrázok~\ref{fig:arch_flow}.
     \draw[arr] (setup) -- node[above, font=\scriptsize] {Manifest a kľúče} (voter);
     \draw[arr] (setup.south) |- node[above, pos=0.75, font=\scriptsize] {Parametre} (bb.west);
     \draw[arr] (voter) -- node[right, font=\scriptsize, align=left] {Hlas ($c_k$, obálky,\\ZKP, ML-DSA)} (bb);
-    \draw[darr] (bb.south) -- node[left, pos=0.45, font=\scriptsize] {Podiel 0} (n0.north);
+    \draw[darr] (bb.south) -- node[above left, pos=0.52, font=\scriptsize] {Podiel 0} (n0.north);
     \draw[darr] (bb.south) -- node[right, pos=0.50, font=\scriptsize] {Podiel 1} (n1.north);
-    \draw[darr] (bb.south) -- node[right, pos=0.45, font=\scriptsize] {Podiel 2} (n2.north);
-    \draw[arr] (n1.south) -- ++(0,-0.55) -| node[below, pos=0.25, font=\scriptsize] {ACK + agregát 1} ([xshift=0.35cm]n0.south);
-    \draw[arr] (n2.south) -- ++(0,-1.15) -| node[below, pos=0.25, font=\scriptsize] {ACK + agregát 2} ([xshift=-0.35cm]n0.south);
+    \draw[darr] (bb.south) -- node[above right, pos=0.52, font=\scriptsize] {Podiel 2} (n2.north);
+    \draw[arr] (n1.south) -- ++(0,-0.55) -| node[below, pos=0.25, font=\scriptsize] {ACK + čiastkový súčet 1} ([xshift=0.35cm]n0.south);
+    \draw[arr] (n2.south) -- ++(0,-1.15) -| node[below, pos=0.25, font=\scriptsize] {ACK + čiastkový súčet 2} ([xshift=-0.35cm]n0.south);
 \end{tikzpicture}
 \caption{Architektúra systému a tok verejných záznamov a dôverných podielov}\label{fig:arch_flow}
 \end{figure}
@@ -91,9 +99,11 @@ Architektúru systému a tok údajov zobrazuje Obrázok~\ref{fig:arch_flow}.
 
 Všetky výpočty záväzkov a dôkazov prebiehajú v konečnom prvočíselnom poli
 Goldilocks \glslink{fq}{$\mathbb{F}_q$} s modulom
-$q = 2^{64} - 2^{32} + 1 = 18\,446\,744\,069\,414\,584\,321$. Po každej
-operácii sa berie zvyšok po delení číslom $q$, takže vo výpočtoch nevznikajú
-zaokrúhľovacie chyby.
+\begin{equation}
+    q = 2^{64} - 2^{32} + 1 = 18\,446\,744\,069\,414\,584\,321.
+\end{equation}
+Po každej operácii sa berie zvyšok po delení číslom $q$, takže vo výpočtoch
+nevznikajú zaokrúhľovacie chyby.
 
 Každý prvok poľa má šírku najviac $64$ bitov a priamo sa mapuje na registre
 procesora. Pole zároveň obsahuje primitívny koreň jednotky rádu $2^{32}$
@@ -160,9 +170,9 @@ modulo $q$ (Algoritmus~\ref{alg:split_vote}).
 
 Pretože podiely $v_0$ a $v_1$ sú nezávislé a rovnomerne náhodné, žiadne dva
 podiely o hlase $v$ nič neprezradia. Pri sčítavaní volieb využívame linearitu
-tohto rozdelenia: každá autorita sčíta všetky svoje prijaté podiely a až súčet
-týchto troch agregátov modulo $q$ dá celkový výsledok volieb bez otvárania
-jednotlivých hlasov.
+tohto rozdelenia: každá autorita sčíta všetky svoje prijaté podiely do jedného
+čiastkového súčtu a až súčet týchto troch čiastkových súčtov modulo $q$ dá
+celkový výsledok volieb bez otvárania jednotlivých hlasov.
 
 \section{Záväzky BDLOP}\label{sec:bdlop}
 
@@ -174,50 +184,57 @@ podiely na verejnej nástenke pomocou mriežkovej schémy záväzkov BDLOP
 parametrizácie z článku PQKryvos~\cite{pqkryvos2026}.
 
 Záväzok je verejný kryptografický údaj vytvorený zo správy a z náhodného
-maskovacieho vektora. Tento vektor zabezpečuje utajenie ukrytej hodnoty, takže
-k rovnakému hlasu vznikne pri každom použití iný záväzok a nikto nemôže jeho
-obsah uhádnuť spätným skúšaním všetkých možných volieb. Súčasne vlastnosť
-viazania bráni tomu, aby účastník dodatočne otvoril ten istý záväzok na inú
-správu.
+maskovacieho vektora. Maskovací vektor zabezpečuje utajenie ukrytej hodnoty,
+takže k rovnakému hlasu vznikne pri každom použití iný záväzok a nikto nemôže
+jeho obsah uhádnuť spätným skúšaním všetkých možných volieb. Záväzok zároveň
+jednoznačne viaže pôvodnú hodnotu, takže účastník nemôže neskôr zmeniť obsah
+svojej správy a tvrdiť, že zverejnený záväzok patril inému údaju.
 
 Schéma BDLOP umožňuje priamo sčítavať záväzky bez ich otvárania. Ak sčítame
 záväzky k dvom skrytým hodnotám, dostaneme presne záväzok k ich súčtu. Túto
 vlastnosť budeme ďalej nazývať homomorfné sčítanie.
 
-V praxi homomorfné sčítanie hlasov funguje nasledovne. Predstavme si dvoch
-voličov, z ktorých prvý volí \texttt{[1, 0, 0]} a druhý \texttt{[0, 1, 0]}.
-Každý z nich rozdelí svoj hlas na tri náhodné podiely pre tri autority a na
-nástenku uloží iba záväzky k týmto podielom. Po skončení hlasovania každá
-autorita sčíta svoje prijaté podiely do jedného medzisúčtu a ktokoľvek na
-nástenke priamo sčíta všetky verejné záväzky do jedného súhrnného záväzku $C$.
-Keď sa na konci spoja tri medzisúčty autorít do celkového výsledku
-\texttt{[1, 1, 0]}, jeho záväzok sa presne rovná súčtu $C$ na nástenke. Hlasy
-sa tak spočítajú bez odhalenia jednotlivých volieb a bez možnosti zmeniť
-niektorý podiel po ceste.
+Princíp si možno ukázať na príklade dvoch voličov, z ktorých prvý zvolí
+\texttt{[1, 0, 0]} a druhý \texttt{[0, 1, 0]}. Obaja rozdelia svoj hlas na tri
+náhodné podiely pre sčítacie autority a na nástenku odošlú iba záväzky k týmto
+podielom. Po skončení hlasovania každá autorita sčíta všetky podiely, ktoré
+dostala, do jedného čiastkového súčtu. Súčasne ktokoľvek na nástenke sčíta
+všetky zverejnené záväzky do jediného súhrnného záväzku $C$. Spojením troch
+čiastkových súčtov od autorít získame celkový výsledok \texttt{[1, 1, 0]}. Ak z
+tohto výsledku a zo súčtu maskovacích vektorov vypočítame záväzok, zhoduje sa
+presne s hodnotou $C$ na nástenke. Hlasy tak spočítame overiteľne bez toho, aby
+sa odkryla voľba jednotlivého voliča.
 
-\subsection{Polynómový okruh a redukcia}
+\subsection{Okruh polynómov a redukcia}
 
-Vektor $486$ čísel si možno zapísať ako polynóm
-$a_0 + a_1 X + a_2 X^2 + \dots + a_{485} X^{485}$ s koeficientmi z poľa
-$\mathbb{F}_q$. Takéto polynómy vieme medzi sebou sčítavať a násobiť, čím
-vytvárajú polynómový okruh (na rozdiel od poľa v ňom nie každý nenulový prvok
-má inverziu). Pri násobení dvoch polynómov stupňa najviac $485$ však výsledok
-dosiahne stupeň až $970$, a preto by sa už nezmestil späť do poľa $486$
-koeficientov.
+Vektor $486$ čísel z poľa $\mathbb{F}_q$ si možno zapísať ako polynóm
+\begin{equation}
+    a(X) = a_0 + a_1 X + a_2 X^2 + \dots + a_{485} X^{485}, \qquad a_i \in \mathbb{F}_q.
+\end{equation}
+V algebre sa množina prvkov, ktoré možno medzi sebou sčítavať, odčítavať a
+násobiť bez toho, aby výsledok túto množinu opustil, nazýva okruh (na rozdiel
+od poľa v ňom nie každý nenulový prvok má inverziu vzhľadom na násobenie, takže
+delenie nie je vždy možné). Ak sú prvkami tejto množiny polynómy, hovoríme o
+okruhu polynómov.
 
-Rovnako ako pri celých číslach berieme zvyšok po delení modulom $q$, pri
-polynómoch skracujeme výsledok zvyškom po delení pevným redukčným polynómom
-$\Phi_{729}(X)$. Výpočty schémy BDLOP preto prebiehajú v polynómovom okruhu
+Pri násobení dvoch polynómov stupňa najviac $485$ však výsledok dosiahne stupeň
+až $970$, a preto by sa už nezmestil späť do poľa $486$ koeficientov. Rovnako
+ako pri celých číslach berieme zvyšok po delení modulom $q$, pri polynómoch
+skracujeme výsledok zvyškom po delení pevným redukčným polynómom
+$\Phi_{729}(X)$. Výpočty schémy BDLOP preto prebiehajú v okruhu polynómov
 \begin{equation}
     R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
 \end{equation}
 Prvky okruhu \gls{rq} v programe ukladáme ako polia $486$ koeficientov. Z
-rovnosti $X^{486} + X^{243} + 1 \equiv 0$ vyplýva pravidlo
-$X^{486} \equiv -X^{243} - 1$, takže každý príliš vysoký člen na pozícii
-$i \ge 486$ odstránime tak, že jeho koeficient odpočítame na nižších pozíciách
-$i - 243$ a $i - 486$. Keďže pozícia $i - 243$ môže pri vysokých stupňoch stále
-ležať nad hranicou $485$, redukcia musí postupovať zhora nadol od najvyššieho
-stupňa, aby sa takto upravené stredné členy v ďalších krokoch tiež skrátili.
+rovnosti $\Phi_{729}(X) \equiv 0$ vyplýva redukčné pravidlo
+\begin{equation}
+    X^{486} \equiv -X^{243} - 1 \pmod{\Phi_{729}(X)},
+\end{equation}
+takže každý člen na pozícii $i \ge 486$ odstránime tak, že jeho koeficient
+odpočítame na nižších pozíciách $i - 243$ a $i - 486$. Keďže pozícia $i - 243$
+môže pri vysokých stupňoch stále ležať nad hranicou $485$, redukcia musí
+postupovať zhora nadol od najvyššieho stupňa, aby sa takto upravené stredné
+členy v ďalších krokoch tiež skrátili.
 
 \subsection{Výpočet záväzku a rozsah maskovania}
 
@@ -291,7 +308,7 @@ otvorenie autentifikovane zašifruje šifra
     io/.style={rectangle, draw=black, thin, fill=white,
                minimum width=2.7cm, minimum height=0.75cm,
                align=center, font=\footnotesize},
-    arr/.style={-{Stealth[length=2.0mm]}, semithick, draw=black}
+    arr/.style={-{Stealth[length=2.2mm]}, semithick, draw=black}
 ]
     \node[io] (pk) {Verejný kľúč $pk_k$\\(1184 B)};
     \node[blk, right=1.1cm of pk] (kem) {ML-KEM-768\\(zapuzdrenie)};
@@ -350,12 +367,12 @@ zapečatenia obálky uvádza Algoritmus~\ref{alg:seal_envelope}.
 
 \subsection{Digitálne podpisy ML-DSA}
 
-Všetky verejné záznamy systému, konkrétne manifest, hlas, potvrdenie nástenky,
-námietku, potvrdenie zhody \acrfull{ack}, agregát a výsledok, podpisujeme
-postkvantovým algoritmom \acrshort{ml-dsa}-65 podľa FIPS~204~\cite{fips204}.
-Verejné podpisové kľúče sú pripnuté v manifeste, pričom samotný platný podpis
-nepreukazuje volebné právo a systém prijme iba hlas pre vopred schválený
-identifikátor voliča.
+Všetky verejné záznamy systému, konkrétne manifest volieb, hlas, potvrdenie
+nástenky, námietku, potvrdenie zhody \acrfull{ack}, čiastkový súčet a výsledok,
+podpisujeme postkvantovým algoritmom \acrshort{ml-dsa}-65 podľa
+FIPS~204~\cite{fips204}. Verejné podpisové kľúče sú pripnuté v manifeste,
+pričom samotný platný podpis nepreukazuje volebné právo a systém prijme iba
+hlas pre vopred schválený identifikátor voliča.
 
 Aby rovnaký záznam vytvoril na každom počítači totožnú postupnosť bajtov,
 dátovú časť \texttt{payload} najprv serializujeme do kanonického formátu
@@ -383,9 +400,12 @@ Dokazovací systém Ligero nedokáže priamo overiť bežný program v jazyku C+
 vetveniami a cyklami. Pracuje iba s matematickým opisom overovaného výpočtu
 nazývaným \acrfull{r1cs}. Ide o sústavu jednoduchých kvadratických rovníc tvaru
 $a \cdot b = c$ nad poľom Goldilocks, kde $a$, $b$ a $c$ sú lineárne kombinácie
-vstupných a pomocných premenných (vodičov). Napríklad podmienku, že prvok hlasu
-$v_i$ môže byť iba $0$ alebo $1$, zapíšeme rovnicou $v_i \cdot (v_i - 1) = 0$,
-a podmienku jednej zvolenej možnosti rovnicou $v_0 + v_1 + v_2 = 1$.
+vstupných a pomocných premenných (vodičov). Napríklad podmienku, že prvky hlasu
+na prvých troch pozíciách môžu nadobúdať iba hodnotu $0$ alebo $1$ a vybraná je
+presne jedna možnosť, zapíšeme rovnicami
+\begin{equation}
+    v_i \cdot (v_i - 1) = 0 \quad (i \in \{0, 1, 2\}), \qquad v_0 + v_1 + v_2 = 1.
+\end{equation}
 
 Keďže ručné spisovanie desaťtisícov takýchto rovníc by bolo neprehľadné a
 náchylné na chyby, pravidlá volieb zapisujeme v doménovom jazyku
@@ -400,13 +420,13 @@ potvrdí splnenie všetkých rovníc bez odhalenia tajných vstupov
 \centering
 \begin{tikzpicture}[
     box/.style={rectangle, draw=black, semithick, fill=white,
-                minimum width=3.5cm, minimum height=1.05cm,
+                minimum width=3.2cm, minimum height=1.05cm,
                 align=center, font=\footnotesize},
-    arr/.style={-{Stealth[length=2.0mm]}, semithick, draw=black}
+    arr/.style={-{Stealth[length=2.2mm]}, semithick, draw=black}
 ]
     \node[box] (circom) {Pravidlá v jazyku Circom\\(\texttt{.circom})};
-    \node[box, right=1.0cm of circom] (r1cs) {Sústava rovníc R1CS\\(\texttt{\_constraints.json})};
-    \node[box, right=1.0cm of r1cs] (ligero) {Dôkaz Ligero\\(dôkazový modul)};
+    \node[box, right=1.4cm of circom] (r1cs) {Sústava rovníc R1CS\\(\texttt{\_constraints.json})};
+    \node[box, right=1.4cm of r1cs] (ligero) {Dôkaz Ligero\\(dôkazový modul)};
 
     \draw[arr] (circom) -- node[above, font=\scriptsize] {kompilácia} (r1cs);
     \draw[arr] (r1cs) -- node[above, font=\scriptsize] {vstupy} (ligero);
@@ -414,9 +434,9 @@ potvrdí splnenie všetkých rovníc bez odhalenia tajných vstupov
 \caption{Prevod pravidiel volieb z jazyka Circom cez R1CS do dôkazu Ligero}\label{fig:circom_r1cs_flow}
 \end{figure}
 
-Priebeh volieb pokrýva päť obvodov zostavených pre konkrétny manifest, ktorých
-úlohu sumarizuje Tabuľka~\ref{tab:circuits_overview} a zaradenie do priebehu
-volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
+Priebeh volieb pokrýva päť obvodov zostavených pre konkrétny manifest volieb,
+ktorých úlohu sumarizuje Tabuľka~\ref{tab:circuits_overview} a zaradenie do
+priebehu volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
 
 \begin{table}[H]
 \centering
@@ -442,7 +462,7 @@ volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
     proof/.style={rectangle, draw=black, thin, fill=white,
                   minimum width=2.8cm, minimum height=0.85cm,
                   align=center, font=\scriptsize},
-    arr/.style={-{Stealth[length=2.0mm]}, semithick, draw=black}
+    arr/.style={-{Stealth[length=2.2mm]}, semithick, draw=black}
 ]
     \node[phase] (p1) {1. Príprava\\(\texttt{setup})};
     \node[phase, right=0.85cm of p1] (p2) {2. Hlasovanie\\(\texttt{voting})};
@@ -472,7 +492,10 @@ nevie otvoriť. Autorita však nemôže hlas vyradiť bez dôkazu, lebo by tým 
 možnosť svojvoľne cenzurovať voličov.
 
 Preto existuje overiteľná námietka založená na dešifrovacom vzťahu
-\acrfull{k-pke} v polynómovom okruhu $\frac{\mathbb{Z}_{3329}[X]}{X^{256}+1}$.
+\acrfull{k-pke} v okruhu polynómov
+\begin{equation}
+    \frac{\mathbb{Z}_{3329}[X]}{X^{256} + 1}.
+\end{equation}
 Keď autorite~$k$ zlyhá otvorenie obálky alebo $\mathrm{Com}(v_k, r_k) \neq c_k$,
 použije obvod \texttt{dec\_k} s pevne zakompilovaným verejným kľúčom
 $(\mathbf{A}_{\mathrm{KEM}}, \mathbf{t})$. V obvode dokáže existenciu krátkych
@@ -510,7 +533,7 @@ zamietne (Algoritmus~\ref{alg:complaint}).
     Verejný overovateľ skontroluje podpis, zviaže $(\mathbf{u}, v, m)$ s $env_k$ a overí $\pi_{\mathrm{dec}}$\;
     Zopakuje $\mathrm{ML\text{-}KEM.Encaps}_{\mathrm{det}}(pk_k, m)$ (\acrshort{fo} kontrola) a dešifruje $env_k$\;
     \If{\acrshort{fo} alebo \acrshort{gcm} zlyhá alebo $\mathrm{Com}(v_k, r_k) \neq c_k$}{
-        Hlas sa vyradí z agregácie na uzavretej nástenke\;
+        Hlas sa vyradí zo sčítania na uzavretej nástenke\;
     }
     \Else{
         Námietka sa odmietne ako neoprávnená\;
@@ -522,11 +545,11 @@ zamietne (Algoritmus~\ref{alg:complaint}).
 Po vyriešení námietok podpíše každá autorita potvrdenie \acrshort{ack} s hašom
 \acrshort{sha}-512 celej kanonickej nástenky. Po prijatí troch zhodných
 potvrdení prejde nástenka do stavu \texttt{sealed}. Každá autorita potom sčíta
-svoje otvorenia nevyradených hlasov, zabalí tento agregát do obálky
-\acrshort{ml-kem} adresovanej autorite~0 a podpíše ho.
+svoje otvorenia nevyradených hlasov do jedného čiastkového súčtu, zabalí ho do
+obálky \acrshort{ml-kem} adresovanej autorite~0 a podpíše ho.
 
-Autorita~0 dešifruje všetky tri agregáty, vďaka homomorfnému sčítaniu ich
-skontroluje voči sčítaným záväzkom a získa celkové počty $T$ so súhrnným
+Autorita~0 dešifruje všetky tri čiastkové súčty, vďaka homomorfnému sčítaniu
+ich skontroluje voči sčítaným záväzkom a získa celkové počty $T$ so súhrnným
 maskovacím vektorom $r$. Dôkazom na obvode \texttt{result} potvrdí vzťah
 $C = \mathrm{Com}(T, r)$ bez zverejnenia maskovacieho vektora $r$ a bez
 odhalenia jednotlivých hlasov (Algoritmus~\ref{alg:result_prove}).
@@ -542,9 +565,9 @@ voľby bez započítaného hlasu majú zoznam víťazov \texttt{[0, 0, 0]} a ur�
 autorita~0 pozná pri tvorbe dôkazu celkové počty $T$.
 
 \begin{algorithm}[H]
-    \caption{Agregácia podielov a vytvorenie dôkazu výsledku volieb}\label{alg:result_prove}
+    \caption{Spojenie čiastkových súčtov a vytvorenie dôkazu výsledku volieb}\label{alg:result_prove}
     \small
-    \KwIn{Uzavretá nástenka $B$ s tromi \acrshort{ack}, podpísané agregáty $(A_0, A_1, A_2)$}
+    \KwIn{Uzavretá nástenka $B$ s tromi \acrshort{ack}, podpísané čiastkové súčty $(A_0, A_1, A_2)$}
     \KwOut{Verejný záznam výsledku s dôkazom Ligero bez súkromného $r$ (v režime \texttt{hidden} aj bez $T$)}
     $(T, r) \leftarrow (0, 0)$\;
     \For{$k = 0$ \KwTo $2$}{
