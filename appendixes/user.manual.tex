@@ -40,9 +40,9 @@ preložte obvody, podpíšte manifest a vytvorte \acrshort{tls} certifikáty:
 
 \begin{minted}[frame=single]{bash}
 ./build/vote-setup build/pqkryvos-artifacts 3 public
-bash deps/project/scripts/build_protocol.sh build/pqkryvos-artifacts
+bash scripts/build_protocol.sh build/pqkryvos-artifacts
 ./build/vote-setup finalize build/pqkryvos-artifacts
-bash deps/project/scripts/generate_dev_certs.sh certs/demo-01
+bash scripts/generate_dev_certs.sh certs/demo-01
 \end{minted}
 
 Následne otvorte tri terminály a v každom spustite jednu autoritu s jej

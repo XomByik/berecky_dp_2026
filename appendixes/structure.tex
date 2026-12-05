@@ -2,66 +2,42 @@
 
 \chapter{Štruktúra projektu PQKryvos}\label{app:structure}
 
-Usporiadanie zdrojových súborov, obvodov, skriptov, testov a dokumentácie
-v repozitári \texttt{pqkryvos\_dp\_2026} zachytávajú nasledujúce dva
-stromy. Prvý zobrazuje koreňový priečinok a rozhrania, dokumentáciu a
-hlavičky knižnice:
+Prehľadné usporiadanie zdrojových súborov, aritmetických obvodov, dokazovacieho
+nástroja, skriptov, testov a dokumentácie v repozitári
+\texttt{pqkryvos\_dp\_2026} zachytáva nasledujúci adresárový strom:
 
 {\small
 \dirtree{%
 .1 pqkryvos\_dp\_2026/.
 .2 CMakeLists.txt, Makefile, README.md.
-.2 board.h, board.cpp, client.h, client.cpp.
-.2 server.h, server.cpp.
-.2 deps/.
-.3 headers/.
-.4 httplib.h, json.hpp.
-.3 pqkryvos/.
-.4 circom/, libiop/.
-.3 project/.
-.4 circuits/.
-.5 field\_transform.circom.
-.5 mlkem\_decryption.circom.
-.5 pqkryvos.circom.
-.4 cmake/.
-.5 native\_proof.cmake.
-.5 triplets/x64-mingw-dynamic.cmake.
-.4 docs/.
-.5 GLOSSARY.md, IMPLEMENTATION.md, INSTALLATION.md.
-.5 PERFORMANCE.md, PQKRYVOS.md, TESTING.md.
-.5 USAGE.md, architecture.svg.
-.5 measurements/.
-.4 include/.
-.5 bdlop.h, crypto.h, field\_transform.h.
-.5 mlkem\_relation.h, pqkryvos.h, vote\_types.h.
-}
-}
-
-\newpage
-Druhý strom uvádza dôkazový nástroj, skripty, zdrojové kódy jadra a testy
-v priečinku \texttt{deps/project/}:
-
-{\small
-\dirtree{%
-.1 deps/project/.
+.2 src/.
+.3 bdlop.h, bdlop.cpp.
+.3 crypto.h, crypto.cpp.
+.3 mlkem\_relation.h, mlkem\_relation.cpp.
+.3 pqkryvos.h, pqkryvos.cpp.
+.3 setup.cpp, server.cpp, client.cpp.
+.2 circuits/.
+.3 field\_transform.circom.
+.3 mlkem\_decryption.circom.
+.3 pqkryvos.circom.
 .2 proof/.
+.3 native\_proof.cmake.
 .3 fast\_goldilocks.hpp, fast\_goldilocks.cpp.
 .3 native\_assignment.h, native\_assignment.cpp.
-.3 proof\_tool.cpp, protocol\_setup.cpp.
+.3 proof\_tool.cpp.
 .3 field\_overlay/libff/algebra/fields/goldilocks\_field.hpp.
 .2 scripts/.
-.3 benchmark.sh, build\_native\_proof.sh.
-.3 build\_native\_proof.ps1, build\_protocol.sh.
-.3 generate\_dev\_certs.sh, make.ps1.
-.3 pq\_https\_request.sh, run\_demo.sh.
-.3 test\_fft\_grouped.sh, test\_full\_protocol.sh.
-.2 src/.
-.3 bdlop.cpp, crypto.cpp, field\_transform.cpp.
-.3 mlkem\_relation.cpp, pqkryvos.cpp.
-.3 transport.cpp, vote\_types.cpp.
+.3 build\_native\_proof.sh, build\_protocol.sh.
+.3 generate\_dev\_certs.sh, run\_demo.sh.
+.3 test\_full\_protocol.sh.
 .2 tests/.
 .3 bdlop\_tests.cpp, fast\_goldilocks\_tests.cpp.
 .3 mlkem\_relation\_tests.cpp, protocol\_tests.cpp.
 .3 vote\_tests.cpp.
+.2 docs/.
+.3 PQKRYVOS.md, USAGE.md, architecture.svg.
+.2 deps/.
+.3 headers/ (httplib.h, json.hpp).
+.3 pqkryvos/ (circom/, libiop/).
 }
 }

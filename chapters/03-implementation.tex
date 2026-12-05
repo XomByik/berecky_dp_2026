@@ -37,24 +37,27 @@ Circom~2.2.3~\cite{circom_docs} & Kompilácia aritmetických obvodov do systému
 
 \subsection{Organizácia zdrojového kódu}
 
-Zdrojové súbory sú rozdelené podľa funkčných vrstiev. Rozhranie klienta, troch
-serverov autorít a verejnej nástenky leží v koreňovom priečinku v súboroch
-\texttt{client.cpp}, \texttt{server.cpp}, \texttt{board.cpp} a ich hlavičkách.
-Aritmetika záväzkov, šifrované obálky a pravidlá protokolu sa nachádzajú v
-priečinkoch \texttt{deps/project/src/} a \texttt{deps/project/include/}.
+Zdrojové súbory sú rozdelené do prehľadných vrcholových priečinkov podľa
+funkčných vrstiev. Celé jadro v jazyku C++20 leží v priečinku \texttt{src/}:
+aritmetika záväzkov a transformácia \acrshort{fft} v \texttt{bdlop.cpp},
+kryptografické primitívy a nastavenie \acrshort{tls}~1.3 v \texttt{crypto.cpp},
+vzťah \acrshort{k-pke} v \texttt{mlkem\_relation.cpp}, pravidlá protokolu v
+\texttt{pqkryvos.cpp}, príprava parametrov v \texttt{setup.cpp}, server autority
+spolu s verejnou nástenkou v \texttt{server.cpp} a klientsky program v
+\texttt{client.cpp}.
 
-Obvody Circom sú uložené v \texttt{deps/project/circuits/} a natívny riešiteľ
-s dokazovacím programom \texttt{pqvote-proof} v \texttt{deps/project/proof/}.
-Kompletnú stromovú štruktúru uvádza Príloha~\ref{app:structure}. Zostavenie v
-Linuxe aj vo Windows (MinGW-w64) riadi spoločný \texttt{Makefile} príkazmi
-\texttt{make}, \texttt{make test} a \texttt{make demo}.
+Obvody Circom sú uložené v priečinku \texttt{circuits/} a natívny riešiteľ s
+dokazovacím programom \texttt{pqvote-proof} v priečinku \texttt{proof/}.
+Kompletnú stromovú štruktúru uvádza Príloha~\ref{app:structure}. Zostavenie a
+testovanie riadi súbor \texttt{Makefile} príkazmi \texttt{make},
+\texttt{make test} a \texttt{make demo}.
 
 \section{Aritmetika poľa Goldilocks a záväzkov BDLOP}\label{sec:impl_bdlop}
 
 \subsection{Polynómové násobenie a redukcia pre BDLOP}
 
 Modulárne operácie a násobenie polynómov pre záväzky \acrshort{bdlop} sú
-zapísané v súbore \texttt{deps/project/src/bdlop.cpp}. Aby súčin ani súčet
+zapísané v súbore \texttt{src/bdlop.cpp}. Aby súčin ani súčet
 64-bitových koeficientov pred redukciou nepretiekol, na 64-bitových procesoroch
 používame 128-bitové medzivýsledky (\texttt{\_\_int128}). Pre prenositeľnosť na
 prekladače bez tohto typu obsahuje kód aj čisto 64-bitovú vetvu, ktorá rozkladá
@@ -251,7 +254,7 @@ nepoužívané obvody dešifrovania.
 
 \subsection{Deterministická kontrola ML-KEM a vynútené TLS 1.3}
 
-Kryptografická vrstva v súbore \texttt{deps/project/src/crypto.cpp} obaľuje
+Kryptografická vrstva v súbore \texttt{src/crypto.cpp} obaľuje
 volania knižníc \texttt{liboqs} a \texttt{OpenSSL}. Pri overovaní námietky musí
 overovateľ zopakovať zapuzdrenie \acrshort{ml-kem}-768 deterministicky pre
 hodnotu $m$. Použitá verzia \texttt{liboqs} nemá priame rozhranie na zadanie
@@ -281,7 +284,7 @@ void configure_post_quantum_tls(struct ssl_ctx_st *context) {
 
 \subsection{Bezpečné ukladanie stavu a idempotentnosť nástenky}
 
-Verejná nástenka (\texttt{board.cpp}) a server autority (\texttt{server.cpp})
+Verejná nástenka aj server autority v súbore \texttt{src/server.cpp}
 chránia všetky zápisy mutexom \texttt{node.mutex}. Metóda \texttt{Node::save}
 zapisuje skomprimovaný stav (\texttt{protocol-state.json.zst}) do dočasného
 súboru s právami \texttt{0600}, vynúti zápis dát aj adresára na disk a až po
@@ -293,7 +296,7 @@ potvrdenie, môže presne rovnaký hlas odoslať znova aj po uzavretí hlasovani
 nástenka mu vráti pôvodné potvrdenie. Odlišný hlas toho istého voliča alebo
 opakovane použitý šifrový text systém odmietne.
 
-\codecaption{Idempotentné prijatie hlasu na nástenke v \texttt{board.cpp}}\label{lst:board_cast}
+\codecaption{Idempotentné prijatie hlasu na nástenke v \texttt{src/server.cpp}}\label{lst:board_cast}
 \begin{minted}[frame=single]{cpp}
 Json cast(Node &node, const Json &record) {
     if (node.index != 0)
@@ -328,9 +331,9 @@ postkvantové certifikáty \acrshort{tls} (Výpis~\ref{lst:cli_setup}).
 \codecaption{Príprava artefaktov volieb a postkvantových TLS certifikátov}\label{lst:cli_setup}
 \begin{minted}[frame=single]{bash}
 ./build/vote-setup build/pqkryvos-artifacts 3 hidden
-bash deps/project/scripts/build_protocol.sh build/pqkryvos-artifacts
+bash scripts/build_protocol.sh build/pqkryvos-artifacts
 ./build/vote-setup finalize build/pqkryvos-artifacts
-bash deps/project/scripts/generate_dev_certs.sh certs/demo-01
+bash scripts/generate_dev_certs.sh certs/demo-01
 \end{minted}
 
 Posledný argument pri \texttt{vote-setup} volí režim vyhodnotenia výsledku
