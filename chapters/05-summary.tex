@@ -23,10 +23,10 @@ $31$ protokolových kontrol nad reálnymi dôkazmi a sieťovým behom troch
 \acrshort{https} autorít v Linuxe aj vo Windows. Cielené optimalizácie,
 konkrétne zoskupená transformácia \acrshort{fft}, optimalizácia obvodov
 \texttt{--O1}, natívna 64-bitová aritmetika poľa Goldilocks a selektívne
-hašovanie súborov, znížili počet obmedzení \acrshort{r1cs} obvodu
-hlasu z pôvodných $270\,654$ na $170\,302$ (zoskupená \acrshort{fft})
-a skrátili čas tvorby dôkazu hlasu zo $18{,}25\,\mathrm{s}$ na $6{,}50\,\mathrm{s}$
-(namerané pri natívnej aritmetike Goldilocks).
+hašovanie súborov, znižujú počet obmedzení \acrshort{r1cs} obvodu hlasu
+z pôvodných $270\,654$ na $170\,302$ (zoskupená \acrshort{fft}) a odstraňujú
+réžiu knižnice \acrshort{gmp} pri výpočtoch dôkazov. Podrobná výkonnostná
+analýza a porovnanie zostávajú predmetom samostatných meraní.
 
 Prototyp vyžaduje dôveryhodnú prípravu parametrov, nebráni nátlaku na voliča
 ani nahrádzaniu celej nástenky pri kompromitácii autority~0. Pri ďalšom rozvoji
