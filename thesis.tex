@@ -122,13 +122,15 @@
 \SetAlgoLined%
 \SetNlSty{textbf}{}{:}%
 
+% Abstrakt je nateraz vynechaný
+\renewcommand{\abstractpage}{}
+
 \begin{document}
 
-%% Titulné strany, abstrakty, čestné vyhlásenie, poďakovanie a obsahy
+%% Titulné strany, čestné vyhlásenie, poďakovanie a obsahy
 \frontmatter{}
 
-%% Kapitoly diplomovej práce
-\include{chapters/01-introduction}
+%% Kapitoly diplomovej práce (úvod je nateraz vynechaný)
 \include{chapters/02-protocol-design}
 \include{chapters/03-implementation}
 \include{chapters/04-validation-and-performance}

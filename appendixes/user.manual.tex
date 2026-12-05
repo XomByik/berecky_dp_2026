@@ -2,16 +2,14 @@
 
 \chapter{Používateľská príručka k volebnému systému}\label{app:user.manual}
 
-Táto príloha obsahuje stručný návod na zostavenie projektu, spustenie
-automatických testov a vykonanie lokálnej skúšky trojmožnostných aj
-parlamentných volieb z príkazového riadka.
+Príloha opisuje zostavenie projektu, spustenie testov a vykonanie lokálnych
+volieb v trojmožnostnom aj parlamentnom režime z príkazového riadka.
 
 \section{Požadované nástroje a závislosti}
 
-Na zostavenie aplikácie a dôkazového programu v prostredí Linux alebo
-\acrshort{wsl}~2 (Ubuntu) je potrebné nainštalovať nasledujúce vývojové balíky
-(vrátane kompilátora GCC~14 pre knižnicu Ligero a nástroja Circom~2.2.3
-na preklad obvodov):
+Na preklad aplikácie a dôkazového nástroja v Linuxe alebo \acrshort{wsl}~2
+(Ubuntu) nainštalujte vývojové balíky vrátane prekladača GCC~14 pre
+knižnicu Ligero a nástroja Circom~2.2.3 pre obvody:
 
 \begin{minted}[frame=single]{bash}
 sudo apt install build-essential cmake git pkg-config libssl-dev \
@@ -19,8 +17,8 @@ sudo apt install build-essential cmake git pkg-config libssl-dev \
   jq iproute2 g++-14
 \end{minted}
 
-Pred kompiláciou je potrebné inicializovať submodul prevzatej knižnice
-PQKryvos a následne spustiť zostavenie a jednotkové testy príkazom \texttt{make}:
+Po stiahnutí repozitára inicializujte submodul knižnice PQKryvos a spustite
+zostavenie s testami:
 
 \begin{minted}[frame=single]{bash}
 git submodule update --init --recursive
@@ -29,13 +27,13 @@ make test JOBS=4
 
 \section{Spustenie troch autorít a testovacích volieb}
 
-Najrýchlejším spôsobom overenia celého parlamentného priebehu volieb (päť strán,
-150 kandidátov, dvaja testovací voliči, TLS~1.3 s ML-KEM-768 a ML-DSA-65)
-je cieľ \texttt{make demo}, ktorý spustí skript \texttt{test\_parliamentary\_election.sh}.
+Celý parlamentný priebeh volieb (päť strán, $150$ kandidátov, dvaja
+voliči, \acrshort{tls}~1.3 s \acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65)
+spustíte príkazom \texttt{make demo}, ktorý zavolá skript
+\texttt{test\_parliamentary\_election.sh}.
 
-Pri ručnom spustení troch serverov otvoríme tri samostatné terminály a v každom
-spustíme jednu autoritu s jej vlastným priečinkom tajných kľúčov a prideleným
-portom ($8540$ až $8542$):
+Pri ručnom spustení troch uzlov otvorte tri terminály a v každom spustite
+jednu autoritu s jej priečinkom kľúčov a portom ($8540$ až $8542$):
 
 \begin{minted}[frame=single]{bash}
 ./build/vote-node build/pqkryvos-artifacts \
@@ -43,9 +41,10 @@ portom ($8540$ až $8542$):
   certs/demo-01/server.pem certs/demo-01/server-key.pem
 \end{minted}
 
-Rovnaký príkaz zopakujeme pre autoritu~1 (port~$8541$) a autoritu~2 (port~$8542$).
-Volebné hlasy pre parlamentný formát pripravujeme prepínačom \texttt{--parliament}
-s indexom strany ($0$ až $4$) a zoznamom preferenčných kandidátov ($0$ až $149$):
+Rovnaký príkaz zopakujte pre autoritu~1 (port~$8541$) a autoritu~2
+(port~$8542$). Hlasy pre parlamentný formát sa vytvárajú prepínačom
+\texttt{--parliament} s indexom strany ($0$ až $4$) a zoznamom preferenčných
+kandidátov ($0$ až $149$):
 
 \begin{minted}[frame=single]{bash}
 ./build/vote-client build/pqkryvos-artifacts create voter-001 \
@@ -55,6 +54,5 @@ s indexom strany ($0$ až $4$) a zoznamom preferenčných kandidátov ($0$ až $
   certs/demo-01/ca.pem ballot-001.json receipt-001.json
 \end{minted}
 
-Po skončení hlasovania ukončíme voľby príkazom \texttt{finish} s použitím
-administratívneho kľúča \texttt{authority.sk} a výsledný záznam nezávisle
-overíme príkazom \texttt{verify}.
+Po hlasovaní voľby uzavrite príkazom \texttt{finish} s administratívnym
+kľúčom \texttt{authority.sk} a výsledok overte príkazom \texttt{verify}.

@@ -1,75 +1,58 @@
 \chapter{Implementácia volebného systému v jazyku C++ a Circom}\label{ch:implementation}
 
-V tejto kapitole rozoberáme praktickú realizáciu volebného systému PQKryvos
-v jazyku C++20, obvodoch Circom~2.2.3 a pomocných skriptoch Bash. Postupne
-vysvetľujeme voľbu knižníc, štruktúru projektu, kľúčové aritmetické
-a kryptografické moduly spolu s ukážkami kódu, spôsob spracovania dôkazov
-a napokon používanie výslednej aplikácie z príkazového riadka.
+Volebný systém sme implementovali v jazyku C++20, obvodoch Circom~2.2.3
+a pomocných skriptoch Bash. Aritmetické jadro a protokolové väzby sú
+oddelené od sieťovej vrstvy aj od dokazovacieho nástroja, čo umožňuje
+samostatné testovanie matematických a sieťových komponentov.
 
 \section{Voľba technológií a štruktúra projektu}\label{sec:tech_stack}
 
-Pri implementácii sme oddelili jadro aritmetiky záväzkov a protokolových väzieb
-od sieťovej vrstvy a samotného dokazovacieho nástroja. Jazyk C++20 nám umožnil
-využiť typované pevné polia (\texttt{std::array}) pre polynómy dĺžky $486$
-a $256$, automatickú správu dočasných pracovných adresárov prostredníctvom
-princípu RAII aj jednotnú binárnu knižnicu \texttt{vote\_core} zdieľanú medzi
-klientom, servermi autorít a generátorom nastavení.
+Jazyk C++20 nám umožnil použiť pevné polia (\texttt{std::array}) pre
+polynómy dĺžky $486$ a $256$, správu dočasných pracovných adresárov cez
+RAII a spoločnú knižnicu \texttt{vote\_core} zdieľanú medzi klientom,
+servermi autorít a nástrojom na prípravu volieb.
 
-Na kľúčové kryptografické a sieťové úlohy sme použili overené otvorené
-knižnice:
-\begin{itemize}
-    \item \textbf{liboqs}~\cite{liboqs_repo} -- implementácia postkvantových
-    algoritmov \acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65 (stiahnutá priamo
-    cez CMake s minimálnym profilom zostavenia).
-    \item \textbf{OpenSSL~3.5}~\cite{openssl_docs} -- autentifikované šifrovanie
-    \acrshort{aes}-256-\acrshort{gcm}, odvodenie kľúčov \acrshort{hkdf}-SHA-256,
-    hašovanie \acrshort{sha}-512, kryptografický generátor \texttt{RAND\_bytes}
-    a postkvantový transport \acrshort{tls}~1.3.
-    \item \textbf{Zstandard}~\cite{rfc8878} -- bezstratová kompresia veľkých
-    \acrshort{json} dôkazov, lokálnych stavových súborov (\texttt{.json.zst})
-    a sieťového prenosu HTTP.
-    \item \textbf{cpp-httplib}~\cite{cpp_httplib} a \textbf{nlohmann/json} --
-    kompaktná hlavičková knižnica HTTPS servera a klienta a kanonická
-    serializácia správ s lexikograficky zoradenými kľúčmi.
-    \item \textbf{Circom~2.2.3}~\cite{circom_docs} a \textbf{libiop} (Ligero) --
-    kompilácia aritmetických obvodov do systému podmienok \acrshort{r1cs}
-    a neinteraktívne dokazovanie nad poľom Goldilocks s podporou
-    \acrfull{openmp}.
-\end{itemize}
+Postkvantové algoritmy \acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65 poskytuje
+knižnica \texttt{liboqs}~\cite{liboqs_repo}, ktorú zostavenie CMake sťahuje
+v minimálnom profile. Symetrické šifrovanie \acrshort{aes}-256-\acrshort{gcm},
+odvodenie kľúčov \acrshort{hkdf}-SHA-256, hašovanie \acrshort{sha}-512,
+generátor náhodných bajtov \texttt{RAND\_bytes} a transport \acrshort{tls}~1.3
+zabezpečuje OpenSSL~3.5~\cite{openssl_docs}. Na zmenšenie veľkých záznamov
+\acrshort{json} a stavových súborov (\texttt{.json.zst}) sme použili
+kompresiu \acrshort{zstd}~\cite{rfc8878}.
 
-Zdrojové kódy aplikácie sú rozdelené do prehľadných logických celkov:
-\begin{itemize}
-    \item \texttt{client.h}/\texttt{client.cpp}, \texttt{server.h}/\texttt{server.cpp}
-    a \texttt{board.h}/\texttt{board.cpp} v koreňovom priečinku -- rozhranie
-    klienta, troch serverov autorít a verejnej nástenky;
-    \item \texttt{deps/project/src/} a \texttt{deps/project/include/} --
-    jadro aritmetiky záväzkov, hybridných obálok a protokolových väzieb;
-    \item \texttt{deps/project/circuits/} -- aritmetické obvody v jazyku Circom;
-    \item \texttt{deps/project/proof/} -- natívny generátor pomocných vodičov,
-    rýchle pole Goldilocks a dokazovací nástroj \texttt{pqvote-proof}.
-\end{itemize}
-Kompletná adresárová štruktúra projektu je uvedená v Prílohe~\ref{app:structure}.
-Spoločný súbor \texttt{Makefile} automatizuje konfiguráciu a zostavenie
-pomocou CMake v Linuxe aj vo Windows (MinGW-w64) príkazmi \texttt{make},
-\texttt{make test} a \texttt{make demo}.
+Na komunikáciu cez \acrshort{https} slúži hlavičková knižnica
+\texttt{cpp-httplib}~\cite{cpp_httplib} a kanonická serializácia správ
+v \texttt{nlohmann/json}. Aritmetické obvody kompiluje nástroj
+Circom~2.2.3~\cite{circom_docs} do systému obmedzení \acrshort{r1cs} a
+neinteraktívne dôkazy nad poľom Goldilocks vytvára upravená knižnica
+\texttt{libiop} s podporou \acrfull{openmp}.
+
+Rozhranie klienta, troch serverov a verejnej nástenky sa nachádza v
+koreňovom priečinku v súboroch \texttt{client.cpp}, \texttt{server.cpp},
+\texttt{board.cpp} a ich hlavičkách. Aritmetika záväzkov, obálky a
+kontroly protokolu sú v \texttt{deps/project/src/} a \texttt{deps/project/include/}.
+Obvody Circom ležia v \texttt{deps/project/circuits/} a natívny riešiteľ
+s dokazovacím programom \texttt{pqvote-proof} v \texttt{deps/project/proof/}.
+Úplný zoznam súborov uvádza Príloha~\ref{app:structure}. Zostavenie a testy
+v Linuxe aj vo Windows (MinGW-w64) riadi spoločný \texttt{Makefile}
+prostredníctvom príkazov \texttt{make}, \texttt{make test} a \texttt{make demo}.
 
 \section{Aritmetika poľa Goldilocks a záväzkov BDLOP}\label{sec:impl_bdlop}
 
-Modulárne operácie a polynómová konvolúcia záväzkov \acrshort{bdlop} sú
-implementované v súbore \texttt{deps/project/src/bdlop.cpp}. V predvolenej
-zostave pre 64-bitové procesory využívame 128-bitové celočíselné medzivýsledky
-(\texttt{\_\_int128}), keďže prostý súčet dvoch 64-bitových koeficientov
-blízkych $q$ alebo ich súčin v konvolúcii by bez rozšírenej šírky pretiekol
-ešte pred modulárnou redukciou. Súčasne udržiavame aj čisto prenosnú 64-bitovú
-vetvu (overovanú testom \texttt{vote-bdlop-portable}), ktorá rozkladá operandy
-na dolnú a hornú 32-bitovú časť a využíva kongruenciu $2^{64} \equiv 2^{32} - 1 \pmod q$.
+Modulárne operácie a polynómové násobenie pre záväzky \acrshort{bdlop}
+sú zapísané v súbore \texttt{deps/project/src/bdlop.cpp}. Na 64-bitových
+procesoroch počítame medzivýsledky v 128-bitových celých číslach
+(\texttt{\_\_int128}), aby súčet ani súčin 64-bitových koeficientov
+nepretiekol pred redukciou. Okrem toho kód obsahuje prenosnú 64-bitovú
+vetvu (overovanú testom \texttt{vote-bdlop-portable}), ktorá delí operandy
+na 32-bitové polovice a využíva kongruenciu $2^{64} \equiv 2^{32} - 1 \pmod q$.
 
-Pri násobení verejného polynómu $a$ a centrovanej otváracej náhodnosti $b$
-najprv vypočítame obyčajnú polynómovú konvolúciu dĺžky $2 \cdot 486 - 1 = 971$.
-Následne v cykle od najvyššieho stupňa $i = 970$ smerom nadol po $i = 486$
-odpočítavame koeficient pri $X^i$ od pozícií $i - 486$ a $i - 243$ podľa
-definície $\Phi_{729}(X) = X^{486} + X^{243} + 1$. Tento postup ilustruje
-Výpis~\ref{lst:bdlop_multiply}.
+Pri násobení verejného polynómu $a$ a otváracej náhodnosti $b$ najprv
+vypočítame konvolúciu dĺžky $2 \cdot 486 - 1 = 971$. Potom v cykle od
+najvyššieho stupňa $i = 970$ po $i = 486$ odpočítame koeficient pri $X^i$
+od pozícií $i - 486$ a $i - 243$ podľa $\Phi_{729}(X) = X^{486} + X^{243} + 1$
+(Výpis~\ref{lst:bdlop_multiply}).
 
 \codecaption{Polynómové násobenie a redukcia $\Phi_{729}$ v \texttt{bdlop.cpp}}\label{lst:bdlop_multiply}
 \begin{minted}[frame=single]{cpp}
@@ -89,26 +72,25 @@ Polynomial multiply(const Polynomial &a, const NoisePolynomial &b) {
 }
 \end{minted}
 
-Rovnakú kongruenciu poľa Goldilocks sme použili aj pri optimalizácii samotného
-dokazovacieho systému Ligero. Pôvodná prevzatá knižnica \texttt{libff} vykonávala
-všetky operácie v $\mathbb{F}_q$ pomocou generickej viacpresnej knižnice
-\acrfull{gmp}, hoci prvok poľa má najviac $64$ bitov. V súboroch
-\texttt{fast\_goldilocks.hpp} a \texttt{fast\_goldilocks.cpp} sme preto
-implementovali špecializovanú triedu \texttt{libff::goldilocks\_Fp}, ktorá
-zachováva dvojlimbovú Montgomeryho reprezentáciu \texttt{libff} (druhé slovo
-je vždy nulové), avšak redukciu 128-bitového medzivýsledku vykonáva dvoma
-pevnými skladaniami horného 64-bitového slova bez alokácií \acrshort{gmp}.
-Presný postup skladania zachytáva Algoritmus~\ref{alg:goldilocks_reduce}
-a reálny kód Výpis~\ref{lst:fast_goldilocks}.
+Rovnakú kongruenciu poľa Goldilocks sme využili na zrýchlenie dôkazov
+Ligero. Pôvodná knižnica \texttt{libff} vykonávala operácie v $\mathbb{F}_q$
+cez viacpresnú knižnicu \acrfull{gmp}, hoci každý prvok poľa má najviac $64$
+bitov. V súboroch \texttt{fast\_goldilocks.hpp} a \texttt{fast\_goldilocks.cpp}
+sme preto vytvorili triedu \texttt{libff::goldilocks\_Fp}. Zachováva
+dvojlimbovú Montgomeryho reprezentáciu vyžadovanú knižnicou \texttt{libff}
+(horné slovo je nulové), ale 128-bitový súčin redukuje dvoma skladaniami
+horného slova bez alokácií \acrshort{gmp} (Algoritmus~\ref{alg:goldilocks_reduce}
+a Výpis~\ref{lst:fast_goldilocks}).
 
 \begin{algorithm}[H]
     \caption{Rýchla redukcia 128-bitového súčinu v poli Goldilocks}\label{alg:goldilocks_reduce}
     \small
-    \KwIn{$V = (high \cdot 2^{64} + low) \in [0, 2^{128}-1]$ -- 128-bitová hodnota}
+    \KwIn{$V = (high \cdot 2^{64} + low) \in [0, 2^{128}-1]$, 128-bitová hodnota}
     \KwIn{$r = 2^{32} - 1, \quad q = 2^{64} - 2^{32} + 1$}
-    \KwOut{$R = V \bmod q$ -- kanonický zvyšok v $[0, q - 1]$}
+    \KwOut{$R = V \bmod q$, kanonický zvyšok v $[0, q - 1]$}
     $fold_1 \leftarrow low + high \cdot r$\; \tcp{Použije $2^{64} \equiv 2^{32}-1 \pmod q$}
-    $low_1 \leftarrow fold_1 \bmod 2^{64}; \quad high_1 \leftarrow \lfloor fold_1 / 2^{64} \rfloor$\;
+    $low_1 \leftarrow fold_1 \bmod 2^{64}$\;
+    $high_1 \leftarrow \lfloor fold_1 / 2^{64} \rfloor$\;
     $R \leftarrow (low_1 + high_1 \cdot r) \bmod 2^{64}$\;
     \If{$R < low_1$}{
         $R \leftarrow R + r$\; \tcp{Prenos zo 64-bitového súčtu}
@@ -138,31 +120,27 @@ std::uint64_t goldilocks_Fp::reduce128(__uint128_t value) {
 }
 \end{minted}
 
-Pri zaslepovaní polynómov v Ligero volá knižnica metódu náhodného výberu
-\texttt{random\_element()}, preto sme aj v rýchlej triede zachovali systémový
-zdroj \texttt{std::random\_device} s odmietacím vzorkovaním namiesto
-jednoduchého deterministického generátora. Zmena tak zasahuje iba rýchlosť
-základnej aritmetiky a nemení množinu podmienok \acrshort{r1cs}, formát
-verejného transcriptu ani nulovú znalosť.
+Pri zaslepovaní polynómov volá Ligero metódu \texttt{random\_element()},
+preto aj rýchla trieda používa systémový zdroj \texttt{std::random\_device}
+s odmietacím vzorkovaním. Úprava mení iba rýchlosť základnej aritmetiky,
+množina podmienok \acrshort{r1cs} ani formát dôkazu sa nemenia.
 
 \section{Obvody Circom a zoskupená transformácia FFT}\label{sec:impl_circuits}
 
-Priama konvolúcia dvoch polynómov stupňa $486$ v jazyku Circom vytvára tisíce
-rozsiahlych lineárnych kombinácií, čo výrazne predlžuje kompiláciu obvodu.
-V súbore \texttt{field\_transform.circom} sme preto navrhli presnú \acrshort{fft}
-nad poľom Goldilocks bez čísel s pohyblivou rádovou čiarkou, využívajúcu
-primitívny koreň jednotky odvodený z generátora $7$. Pre záväzky \acrshort{bdlop}
-používame dĺžku $n = 1024$ (ktorá prevyšuje súčet stupňov $486 + 486$, takže
-nedochádza ku kruhovému prekrytiu) a pre dešifrovacie vzťahy \acrshort{k-pke}
-dĺžku $n = 512$.
+Priama konvolúcia polynómov stupňa $486$ v Circome generuje tisíce veľkých
+lineárnych kombinácií, čo spomaľuje kompiláciu obvodu. V súbore
+\texttt{field\_transform.circom} sme preto zapísali presnú \acrshort{fft}
+nad poľom Goldilocks pomocou primitívneho koreňa jednotky odvodeného z
+generátora $7$. Pre záväzky \acrshort{bdlop} používame dĺžku $n = 1024$
+(prevyšuje súčet stupňov $486 + 486$, aby nevzniklo kruhové prekrytie)
+a pre dešifrovanie \acrshort{k-pke} dĺžku $n = 512$.
 
-Ďalšie zníženie počtu obmedzení \acrshort{r1cs} priniesla šablóna
-\texttt{GoldFFTGrouped}, ktorá zlučuje najviac štyri po sebe idúce
-motýlikové kroky radix-2 do jedinej lineárnej kombinácie. Keďže lineárna
-kombinácia vodičov v systéme \acrshort{r1cs} nevytvára nové násobiace brány,
-zostáva matematický vzťah transformácie úplne presný, no počet medzisignálov
-a podmienok klesne z $270\,654$ na $170\,302$ pri bežnom hlasovacom obvode
-bez optimalizácie kompilátora (Výpis~\ref{lst:fft_grouped}).
+Počet podmienok \acrshort{r1cs} ďalej znižuje šablóna \texttt{GoldFFTGrouped},
+ktorá spája najviac štyri za sebou idúce motýlikové kroky radix-2 do
+jednej lineárnej kombinácie. Lineárna kombinácia vodičov v \acrshort{r1cs}
+nepridáva nové násobiace brány, takže výpočet ostáva presný, no počet
+obmedzení v bežnom hlasovacom obvode klesne z $270\,654$ na $170\,302$
+ešte pred optimalizáciou kompilátora (Výpis~\ref{lst:fft_grouped}).
 
 \codecaption{Zoskupená presná FFT v \texttt{field\_transform.circom}}\label{lst:fft_grouped}
 \begin{minted}[frame=single]{javascript}
@@ -191,21 +169,21 @@ for (var group = 0; group < groups; group++) {
 }
 \end{minted}
 
-V súbore \texttt{pqkryvos.circom} šablóna \texttt{CheckedCommitment} overí
-ohraničenie koeficientov otváracej náhodnosti pomocou komponentu \texttt{SignedBound},
-prevedie stĺpce náhodnosti do frekvenčnej domény, vynásobí ich s predpočítanou
-\acrshort{fft} matice $A$, vykoná inverznú transformáciu a napokon zredukuje
-výsledok podľa $\Phi_{729}$. Šablóna \texttt{FullBallot} následne vynúti
-podmienku $v_i(v_i - 1) = 0$ a $\sum_{i=0}^{2} v_i = 1$, zatiaľ čo parlamentná
-varianta \texttt{FullParliamentBallot} viaže práve jednu stranu, najviac štyri
-prednostné hlasy v rámci tejto strany a zbalenie $755$ bitov do $151$ blokov
-po $11$ bitoch.
+V súbore \texttt{pqkryvos.circom} šablóna \texttt{CheckedCommitment}
+najprv overí rozsah koeficientov otváracej náhodnosti komponentom
+\texttt{SignedBound}, prevedie náhodnosť cez \acrshort{fft}, vynásobí
+ju s predpočítanou transformáciou matice $A$, vykoná inverznú \acrshort{fft}
+a výsledok zredukuje podľa $\Phi_{729}$. Šablóna \texttt{FullBallot} potom
+vynúti $v_i(v_i - 1) = 0$ a $\sum_{i=0}^{2} v_i = 1$. Parlamentná varianta
+\texttt{FullParliamentBallot} vynucuje výber jednej strany, najviac štyri
+prednostné hlasy v rámci nej a zbalenie $755$ bitov do $151$ blokov po
+$11$ bitov.
 
-Pre overiteľné námietky obvod \texttt{mlkem\_decryption.circom} overuje väzbu
-krátkych tajných polynómov $\mathbf{s}, \mathbf{e}$ na pevne zakompilovaný
-verejný kľúč autority a dešifrovaný text $m$. Kľúčový fragment overenia
-celočíselného podielu a zaokrúhlenia $\mathrm{Compress}_1$ (bit $m_i = 1$
-práve vtedy, keď $833 \le z_i \le 2496$) uvádza Výpis~\ref{lst:mlkem_circuit}.
+Pri námietke obvod \texttt{mlkem\_decryption.circom} kontroluje vzťah
+tajných polynómov $\mathbf{s}, \mathbf{e}$ k zakompilovanému verejnému
+kľúču autority a bitom $m$. Časť obvodu overujúcu celočíselný podiel
+a zaokrúhlenie $\mathrm{Compress}_1$ (bit $m_i = 1$ práve vtedy, keď
+$833 \le z_i \le 2496$) ukazuje Výpis~\ref{lst:mlkem_circuit}.
 
 \codecaption{Overenie K-PKE dešifrovania v \texttt{mlkem\_decryption.circom}}\label{lst:mlkem_circuit}
 \begin{minted}[frame=single]{javascript}
@@ -222,46 +200,42 @@ message_bits[i] === (1 - lower[i].out) * upper[i].out;
 
 \section{Natívny generátor pomocných vodičov a dokazovací nástroj}\label{sec:impl_proof_tool}
 
-Štandardný pracovný postup jazyka Circom generuje pre každý obvod rozsiahly
-program v C++ na výpočet pomocných vodičov (\emph{witness}), ktorý sa pre
-veľké konštantné matice pomaly kompiluje. V našom systéme sme preto v súbore
-\texttt{native\_assignment.cpp} vytvorili univerzálny natívny riešiteľ
-pracujúci priamo nad súborom podmienok \texttt{\_constraints.json} a tabuľkou
-symbolov \texttt{.sym}.
+Circom štandardne generuje pre každý obvod veľký program v C++ na výpočet
+pomocných vodičov (\emph{witness}), ktorý sa pri rozsiahlych konštantných
+maticiach dlho kompiluje. V súbore \texttt{native\_assignment.cpp} sme preto
+implementovali všeobecný natívny riešiteľ priamo nad súborom obmedzení
+\texttt{\_constraints.json} a tabuľkou symbolov \texttt{.sym}.
 
-Riešiteľ najprv dosadí všetky pomenované hlavné vstupy (vodiče s indexom $-1$
-eliminované optimalizáciou \texttt{--O1} bezpečne preskočí), doplní bitové
-rozklady komponentov \texttt{Num2Bits} a inverzie pre \texttt{IsZero} a potom
-iteratívne vyrieši jednoznačné lineárne a binárne väzby. Na rozdiel od
-heuristík nikdy nedosadzuje neznáme vodiče nulou a pred odovzdaním vektora
-systému Ligero skontroluje splnenie každej rovnice \acrshort{r1cs}. Výsledný
-program \texttt{pqvote-proof} vykonáva tvorbu aj overenie dôkazu priamo v pamäti
-cez \texttt{libiop}, pričom dočasný pracovný adresár sa po ukončení operácie
-automaticky vymaže aj pri vzniku výnimky.
+Riešiteľ dosadí hlavné vstupy (vodiče s indexom $-1$ vyradené optimalizáciou
+\texttt{--O1} preskočí), doplní bitové rozklady \texttt{Num2Bits} a inverzie
+\texttt{IsZero} a potom iteratívne vyhodnotí jednoznačné lineárne a binárne
+väzby. Neznáme vodiče nikdy nedosadzuje nulou a pred odovzdaním vektora
+knižnici \texttt{libiop} preverí každú rovnicu \acrshort{r1cs}. Program
+\texttt{pqvote-proof} vykonáva tvorbu aj overenie dôkazu priamo v pamäti
+a pracovný dočasný adresár po dokončení vždy zmaže.
 
-Pri kontrole integrity artefaktov v triede \texttt{Protocol} sme zaviedli
-dvojúrovňové overovanie: pri konštrukcii objektu \texttt{Protocol} sa skontroluje
-podpis manifestu, odtlačok binárky \texttt{pqvote-proof} a matica záväzkov
-\texttt{bdlop.json}. Jednotlivé súbory obvodu (\texttt{\_constraints.json},
-\texttt{.log}, \texttt{.sym}) sa kontrolujú pred a po vykonaní konkrétnej
-dôkazovej operácie, takže bežné hlasovanie zbytočne nehašuje nepoužívané
-obvody dešifrovania.
+Integritu súborov kontroluje trieda \texttt{Protocol} v dvoch krokoch.
+Pri spustení preverí podpis manifestu, hash binárky \texttt{pqvote-proof}
+a maticu \texttt{bdlop.json}. Jednotlivé súbory obvodu
+(\texttt{\_constraints.json}, \texttt{.log}, \texttt{.sym}) sa hašujú až
+pred konkrétnou operáciou a po nej, aby bežné hlasovanie nekontrolovalo
+nepoužívané obvody dešifrovania.
 
 \section{Hybridné šifrovanie, TLS 1.3 a nástenka}\label{sec:impl_crypto_board}
 
-Kryptografická vrstva v \texttt{deps/project/src/crypto.cpp} zapuzdruje volania
-\texttt{liboqs} a \texttt{OpenSSL}. Pri overovaní námietky zverejnenej autoritou
-musí overovateľ zopakovať deterministické zapuzdrenie \acrshort{ml-kem}-768 pre
-dokázanú 32-bajtovú hodnotu $m$. Keďže použitá verzia \texttt{liboqs} neposkytuje
-samostatné rozhranie na deterministické zapuzdrenie, zaregistrovali sme
-synchronizáciou \texttt{std::call\_once} vlastný generátor náhodnosti s príznakom
-\texttt{thread\_local}. Počas bežných operácií volá kryptograficky bezpečný
-\texttt{RAND\_bytes}, kým v jednom vlákne počas kontroly \acrshort{fo} jednorazovo
-poskytne presne $32$ bajtov hodnoty $m$ a overí ich spotrebu.
+Kryptografická vrstva v \texttt{deps/project/src/crypto.cpp} obaľuje
+volania \texttt{liboqs} a \texttt{OpenSSL}. Pri kontrole námietky musí
+overovateľ zopakovať deterministické zapuzdrenie \acrshort{ml-kem}-768
+pre hodnotu $m$. Použitá verzia \texttt{liboqs} nemá samostatné rozhranie
+na zadanie počiatočného semena zapuzdrenia, preto sme cez
+\texttt{std::call\_once} zaregistrovali vlastný zdroj náhodnosti s príznakom
+\texttt{thread\_local}. Bežne volá \texttt{RAND\_bytes}, no počas kontroly
+\acrshort{fo} jednorazovo vráti $32$ bajtov hodnoty $m$ a skontroluje, že
+boli spotrebované.
 
-Pri sieťovej komunikácii funkcia \texttt{configure\_post\_quantum\_tls} (Výpis~\ref{lst:pq_tls})
-vynucuje \acrshort{tls} verzie~1.3, skupinu výmeny kľúčov \texttt{MLKEM768}
-a podpisový algoritmus \texttt{MLDSA65} na strane servera aj klienta.
+Na sieťovom prenose funkcia \texttt{configure\_post\_quantum\_tls}
+(Výpis~\ref{lst:pq_tls}) vynucuje \acrshort{tls}~1.3, výmenu kľúčov
+\texttt{MLKEM768} a podpis servera \texttt{MLDSA65} na serveri aj u klienta.
 
 \codecaption{Konfigurácia postkvantového TLS 1.3 v \texttt{crypto.cpp}}\label{lst:pq_tls}
 \begin{minted}[frame=single]{cpp}
@@ -277,16 +251,14 @@ void configure_post_quantum_tls(struct ssl_ctx_st *context) {
 }
 \end{minted}
 
-Verejná nástenka v \texttt{board.cpp} a server autority v \texttt{server.cpp}
-zabezpečujú serializáciu zápisov pod jedným mutexom \texttt{node.mutex}.
-Pri každej zmene stavu metóda \texttt{Node::save} zapíše nový \acrshort{json}
-súbor s \acrshort{zstd} kompresiou (\texttt{protocol-state.json.zst}) do
-dočasného súboru s právami \texttt{0600}, synchronizuje dáta aj nadradený
-adresár na disk a až po atomickom premenovaní vymení aktívny stav v pamäti.
-Registrácia hlasu v \texttt{board::cast} (Výpis~\ref{lst:board_cast}) podporuje
-idempotentné opakovanie presne rovnakého balíka (aj po uzavretí hlasovania),
-no odmietne akýkoľvek odlišný balík toho istého voliča alebo opätovne
-použitý šifrový text.
+Nástenka v \texttt{board.cpp} a server autority v \texttt{server.cpp}
+serializujú všetky zápisy pod mutexom \texttt{node.mutex}. Metóda
+\texttt{Node::save} zapíše skomprimovaný stav (\texttt{protocol-state.json.zst})
+do dočasného súboru s právami \texttt{0600}, synchronizuje dáta aj adresár
+na disk a po atomickom premenovaní vymení stav v pamäti. Funkcia
+\texttt{board::cast} (Výpis~\ref{lst:board_cast}) prijme opakované odoslanie
+presne rovnakého hlasu (aj po uzavretí hlasovania), ale odmietne odlišný
+hlas rovnakého voliča alebo opakovane použitý šifrový text.
 
 \codecaption{Idempotentné prijatie hlasu na nástenke v \texttt{board.cpp}}\label{lst:board_cast}
 \begin{minted}[frame=single]{cpp}
@@ -315,9 +287,10 @@ Json cast(Node &node, const Json &record) {
 
 \section{Používanie aplikácie}\label{sec:usage_cli}
 
-Systém pozostáva z troch príkazových nástrojov v priečinku \texttt{build/}:
-\texttt{vote-setup}, \texttt{vote-node} a \texttt{vote-client}. Pred spustením
-volieb pripravíme parametre, vygenerujeme obvody a podpíšeme manifest:
+Výsledný projekt tvorí trojica programov v priečinku \texttt{build/}:
+\texttt{vote-setup}, \texttt{vote-node} a \texttt{vote-client}. Pred
+spustením volieb vygenerujeme parametre, preložíme obvody a podpíšeme
+manifest (Výpis~\ref{lst:cli_setup}).
 
 \codecaption{Príprava artefaktov volieb a postkvantových TLS certifikátov}\label{lst:cli_setup}
 \begin{minted}[frame=single]{bash}
@@ -327,10 +300,10 @@ bash deps/project/scripts/build_protocol.sh build/pqkryvos-artifacts
 bash deps/project/scripts/generate_dev_certs.sh certs/demo-01
 \end{minted}
 
-Po spustení troch uzlov \texttt{vote-node} na portoch $8540$, $8541$ a $8542$
-volič vytvorí hlas, odošle ho na nástenku a po ukončení hlasovania volebná
-autorita spustí uzavretie a verejné overenie výsledku (Výpis~\ref{lst:cli_vote}).
-Podrobný návod pre trojmožnostné aj parlamentné voľby obsahuje Príloha~\ref{app:user.manual}.
+Po spustení troch uzlov \texttt{vote-node} na portoch $8540$, $8541$
+a $8542$ volič pripraví a odošle hlas, po hlasovaní autorita voľby
+uzavrie a výsledok možno verejne overiť (Výpis~\ref{lst:cli_vote}).
+Kompletný postup pre oba formáty hlasov je v Prílohe~\ref{app:user.manual}.
 
 \codecaption{Príprava hlasu, registrácia, uzavretie a overenie výsledku}\label{lst:cli_vote}
 \begin{minted}[frame=single]{bash}
