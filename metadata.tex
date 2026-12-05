@@ -1,0 +1,39 @@
+%% Metadáta diplomovej práce
+
+%% Pre tlač bez farebných odkazov odkomentujte nasledujúci riadok
+\def\printable{}
+
+\title{Post-Quantum Electronic Voting System Based on the PQKryvos Protocol}{Postkvantový elektronický volebný systém založený na~protokole PQKryvos}
+\thesis{Master thesis}{Diplomová práca}
+
+\author{Kamil}{Berecký}
+\supervisor{prof. Ing. Miloš Drutarovský, CSc.}
+\college{Technical University of Košice}{Technická univerzita v Košiciach}
+\faculty{Faculty of Electrical Engineering and Informatics}{Fakulta elektrotechniky a informatiky}
+\department{Department of Electronics and Multimedia Telecommunications}{Katedra elektroniky a multimediálnych telekomunikácií}
+\departmentacr{DEMT}{KEMT}
+\submissiondate{15}{5}{2026}
+\fieldofstudy{Informatika}
+\studyprogramme{Počítačové siete}
+
+\keywords{%
+  % english
+  post-quantum cryptography, electronic voting, PQKryvos, BDLOP commitments, Ligero, ML-KEM, ML-DSA
+}{%
+  % slovak
+  postkvantová kryptografia, elektronické hlasovanie, PQKryvos, záväzky BDLOP, Ligero, ML-KEM, ML-DSA
+}
+
+\declaration{Vyhlasujem, že som záverečnú prácu vypracoval(a) samostatne s~použitím uvedenej odbornej literatúry.}
+
+\abstract{%
+  % english
+  This master's thesis focuses on the design, implementation, and experimental evaluation of a post-quantum electronic voting system based on the PQKryvos protocol. The implemented prototype instantiates a full-threshold voting scheme with three tallying authorities and a public bulletin board, supporting both a three-option ballot format and a Slovak parliamentary election format with five parties and up to 150 candidates per party. Additive secret sharing over the 64-bit Goldilocks prime field is combined with homomorphic BDLOP lattice commitments over the cyclotomic ring, hybrid post-quantum encryption using ML-KEM-768, HKDF-SHA-256, and AES-256-GCM, and ML-DSA-65 digital signatures. Non-interactive zero-knowledge proofs of ballot validity, verifiable K-PKE decryption complaints, and public tally-hiding result correctness are constructed using Circom arithmetic circuits and the Ligero proof system. Furthermore, the work introduces performance optimizations including grouped radix-2 FFT transformations inside Circom circuits, native 64-bit Goldilocks arithmetic, and Zstandard compression. Functional validation through unit tests, 31 negative and positive protocol checks, and end-to-end HTTPS tests over post-quantum TLS 1.3 confirms the correctness and boundaries of the implemented prototype.
+}{%
+  % slovak
+  Táto diplomová práca sa zaoberá návrhom, implementáciou a experimentálnym vyhodnotením postkvantového elektronického volebného systému založeného na protokole PQKryvos. Vytvorený prototyp realizuje plnoprahový volebný protokol s tromi sčítacími autoritami a verejnou nástenkou, pričom podporuje trojmožnostné hlasovanie aj model volieb do Národnej rady Slovenskej republiky s piatimi stranami a 150 kandidátmi na stranu. Aditívne zdieľanie tajomstva nad 64-bitovým poľom Goldilocks kombinujeme s homomorfnými mriežkovými záväzkami BDLOP, hybridnými obálkami ML-KEM-768 s HKDF-SHA-256 a AES-256-GCM a digitálnymi podpismi ML-DSA-65. Dôkazy s nulovou znalosťou pre platnosť hlasu, overiteľné námietky správneho dešifrovania K-PKE a správnosť výsledku bez zverejnenia počtov hlasov sú zostavené pomocou obvodov Circom a dôkazového systému Ligero. Súčasťou riešenia sú aj výkonnostné optimalizácie vrátane zoskupenej FFT transformácie v obvodoch, natívnej 64-bitovej aritmetiky poľa Goldilocks a kompresie Zstandard. Funkčná validácia prostredníctvom jednotkových testov, 31 protokolových kontrol a sieťových skúšok cez postkvantové TLS 1.3 potvrdzuje správnosť implementácie a vymedzuje jej bezpečnostné aj výkonnostné hranice.
+}
+
+\acknowledgment{%
+Na tomto mieste by som rád poďakoval svojmu vedúcemu práce prof. Ing. Milošovi Drutarovskému, CSc. za jeho čas, cenné odborné rady a vedenie počas riešenia tejto diplomovej práce. Rovnako ďakujem svojej rodine a priateľom za podporu počas celého vysokoškolského štúdia.
+}

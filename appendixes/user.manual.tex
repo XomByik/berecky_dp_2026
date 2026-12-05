@@ -1,0 +1,60 @@
+% !TEX root = ../thesis.tex
+
+\chapter{Používateľská príručka k volebnému systému}\label{app:user.manual}
+
+Táto príloha obsahuje stručný návod na zostavenie projektu, spustenie
+automatických testov a vykonanie lokálnej skúšky trojmožnostných aj
+parlamentných volieb z príkazového riadka.
+
+\section{Požadované nástroje a závislosti}
+
+Na zostavenie aplikácie a dôkazového programu v prostredí Linux alebo
+\acrshort{wsl}~2 (Ubuntu) je potrebné nainštalovať nasledujúce vývojové balíky
+(vrátane kompilátora GCC~14 pre knižnicu Ligero a nástroja Circom~2.2.3
+na preklad obvodov):
+
+\begin{minted}[frame=single]{bash}
+sudo apt install build-essential cmake git pkg-config libssl-dev \
+  libgmp-dev libboost-program-options-dev libsimdjson-dev libsodium-dev \
+  jq iproute2 g++-14
+\end{minted}
+
+Pred kompiláciou je potrebné inicializovať submodul prevzatej knižnice
+PQKryvos a následne spustiť zostavenie a jednotkové testy príkazom \texttt{make}:
+
+\begin{minted}[frame=single]{bash}
+git submodule update --init --recursive
+make test JOBS=4
+\end{minted}
+
+\section{Spustenie troch autorít a testovacích volieb}
+
+Najrýchlejším spôsobom overenia celého parlamentného priebehu volieb (päť strán,
+150 kandidátov, dvaja testovací voliči, TLS~1.3 s ML-KEM-768 a ML-DSA-65)
+je cieľ \texttt{make demo}, ktorý spustí skript \texttt{test\_parliamentary\_election.sh}.
+
+Pri ručnom spustení troch serverov otvoríme tri samostatné terminály a v každom
+spustíme jednu autoritu s jej vlastným priečinkom tajných kľúčov a prideleným
+portom ($8540$ až $8542$):
+
+\begin{minted}[frame=single]{bash}
+./build/vote-node build/pqkryvos-artifacts \
+  build/pqkryvos-artifacts/private/node_0 0 8540 \
+  certs/demo-01/server.pem certs/demo-01/server-key.pem
+\end{minted}
+
+Rovnaký príkaz zopakujeme pre autoritu~1 (port~$8541$) a autoritu~2 (port~$8542$).
+Volebné hlasy pre parlamentný formát pripravujeme prepínačom \texttt{--parliament}
+s indexom strany ($0$ až $4$) a zoznamom preferenčných kandidátov ($0$ až $149$):
+
+\begin{minted}[frame=single]{bash}
+./build/vote-client build/pqkryvos-artifacts create voter-001 \
+  build/pqkryvos-artifacts/private/voters/voter-001.sk \
+  --parliament 2 0,3,149 ballot-001.json
+./build/vote-client build/pqkryvos-artifacts cast \
+  certs/demo-01/ca.pem ballot-001.json receipt-001.json
+\end{minted}
+
+Po skončení hlasovania ukončíme voľby príkazom \texttt{finish} s použitím
+administratívneho kľúča \texttt{authority.sk} a výsledný záznam nezávisle
+overíme príkazom \texttt{verify}.

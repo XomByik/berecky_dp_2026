@@ -1,0 +1,49 @@
+\chapter{Úvod}\label{ch:introduction}
+
+Elektronické volebné systémy musia súčasne spĺňať dve navzájom protichodné
+požiadavky: zachovať tajnosť hlasovania každého oprávneného voliča a zároveň
+umožniť verejné overenie správnosti výsledku volieb. Ak systém zverejní príliš
+málo údajov, pozorovatelia musia dôverovať centrálnemu serveru, že hlasy
+nezmenil ani nevynechal. Naopak, ak systém zverejní surové záznamy alebo
+nechráni väzby medzi jednotlivými krokmi sčítania, ohrozuje súkromie voličov
+alebo umožňuje nepozorovanú manipuláciu s hlasmi.
+
+Tradičné kryptografické schémy elektronického hlasovania sa spoliehajú na
+problémy faktorizácie veľkých celých čísel alebo diskrétneho logaritmu.
+Rozvoj kvantových počítačov a Shorov algoritmus však znamenajú zásadné riziko
+pre dlhodobú dôvernosť takýchto systémov, keďže zašifrované hlasy zverejnené
+na verejnej nástenke možno uložiť dnes a dešifrovať v budúcnosti. Pri voľbách,
+kde utajenie hlasu musí platiť aj niekoľko desaťročí po hlasovaní, je prechod
+na postkvantovú kryptografiu nevyhnutným krokom.
+
+Protokol PQKryvos~\cite{pqkryvos2026} rieši túto úlohu kombináciou
+mriežkových homomorfných záväzkov, flexibilného formátu hlasov a neinteraktívnych
+dôkazov s nulovou znalosťou bez dôveryhodného počiatočného nastavenia. Pôvodná
+referenčná implementácia autorov článku však pokrýva iba samotné generovanie
+dôkazov v jazyku Circom a knižnici Ligero v prostredí Docker, bez sieťovej
+komunikácie, šifrovania podielov medzi autoritami, správy oprávnenosti voličov
+či overiteľného riešenia neplatných podielov.
+
+Cieľom praktickej časti tejto diplomovej práce je navrhnúť, implementovať
+a experimentálne overiť kompletný postkvantový elektronický volebný systém
+založený na protokole PQKryvos v programovacom jazyku C++20 a obvodoch Circom.
+Vytvorený prototyp prepája všetky fázy volebného cyklu: od prípravy verejných
+parametrov a podpisovania manifestu, cez prípravu a registráciu hlasu na
+verejnej nástenke, overiteľné námietky pri chybných obálkach a uzavretie
+spoločnej sady tromi autoritami, až po vytvorenie a verejné overenie dôkazu
+výsledku so skrytými počtami hlasov. Súčasťou riešenia je podpora dvoch
+formátov hlasov (trojmožnostného a parlamentného modelu s piatimi stranami
+a 150 kandidátmi) ako aj výkonnostné optimalizácie obvodov a modulárnej
+aritmetiky.
+
+V druhej kapitole podrobne rozoberáme kryptografický návrh systému,
+architektúru účastníkov, prácu v konečnom poli Goldilocks, homomorfné
+záväzky BDLOP, hybridné obálky \acrshort{ml-kem} a \acrshort{aes}-\acrshort{gcm},
+digitálne podpisy \acrshort{ml-dsa} a väzby medzi piatimi obvodmi Ligero.
+Tretia kapitola je venovaná samotnej implementácii v jazyku C++ a Circom,
+vrátane štruktúry projektu, dátových štruktúr, kľúčových algoritmov, ukážok
+zdrojového kódu a používania aplikácie z príkazového riadka. Štvrtá kapitola
+opisuje funkčnú validáciu prostredníctvom jednotkových testov, 31
+protokolových kontrol a sieťových skúšok cez postkvantové \acrshort{tls}~1.3,
+ako aj merania výkonu a analýzu úzkych hrdiel. V záverečnej kapitole zhŕňame
+dosiahnuté výsledky, obmedzenia prototypu a možnosti ďalšieho vývoja.

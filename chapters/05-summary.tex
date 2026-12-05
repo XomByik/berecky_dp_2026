@@ -1,0 +1,38 @@
+\chapter{Záver}\label{ch:summary}
+
+V tejto diplomovej práci sme navrhli, implementovali a experimentálne overili
+kompletný postkvantový elektronický volebný systém založený na protokole
+PQKryvos. Zatiaľ čo pôvodné dielo autorov~\cite{pqkryvos2026} poskytovalo iba
+izolované generovanie dôkazov, naša implementácia prepája celý praktický životný
+cyklus volieb od prípravy parametrov a zoznamu oprávnených voličov cez
+podpísanú registráciu na verejnej nástenke až po sčítanie so skrytými počtami
+hlasov.
+
+Systém sme vytvorili v jazyku C++20 a obvodoch Circom~2.2.3 pre trojmožnostný
+formát hlasu aj pre parlamentný model s piatimi stranami a 150 kandidátmi.
+Na ochranu dôvernosti a autenticity sme skombinovali aditívne zdieľanie
+tajomstva nad konečným poľom Goldilocks, homomorfné mriežkové záväzky
+\acrshort{bdlop}, hybridné šifrovacie obálky \acrshort{ml-kem}-768 s
+\acrshort{hkdf}-SHA-256 a \acrshort{aes}-256-\acrshort{gcm}, digitálne podpisy
+\acrshort{ml-dsa}-65 a postkvantový transport \acrshort{tls}~1.3. Chybné
+otvorenia podielov možno v kontrolnej fáze napadnúť výhradne pomocou
+verejne overiteľného dôkazu správneho dešifrovania \acrshort{k-pke} v systéme
+Ligero bez odhalenia tajného kľúča autority.
+
+Správnosť realizácie sme doložili sústavou jednotkových testov v \texttt{ctest},
+31 pozitívnymi a negatívnymi protokolovými kontrolami nad reálnymi dôkazmi
+Ligero a úplnými sieťovými skúškami troch \acrshort{https} autorít v Linuxe
+aj vo Windows. Pomocou zoskupenej transformácie \acrshort{fft}, optimalizácie
+obvodov \texttt{--O1}, špecializovanej 64-bitovej aritmetiky poľa Goldilocks
+a cieleného hašovania artefaktov sa nám podarilo znížiť počet obmedzení
+\acrshort{r1cs} hlasovacieho obvodu na $87\,816$ (parlamentný variant) a skrátiť
+dobu tvorby dôkazu hlasu z pôvodných $18{,}25\,\mathrm{s}$ na $6{,}50\,\mathrm{s}$.
+
+Vytvorený prototyp má aj jasne vymedzené hranice: spolieha sa na poctivú
+prípravu parametrov, neimplementuje odolnosť voči nátlaku ani byzantskú
+replikáciu verejnej nástenky a funkčné testy nenahrádzajú formálny kryptografický
+audit. Do budúcnosti odporúčame zamerať ďalší výskum na nahradenie textového
+\acrshort{json} zápisu Ligero transcriptov kompaktným binárnym formátom,
+preskúmanie agregácie viacerých dôkazov pred odoslaním na nástenku a integráciu
+mechanizmov ochrany integrity nástenky prostredníctvom distribuovaného
+konsenzu.

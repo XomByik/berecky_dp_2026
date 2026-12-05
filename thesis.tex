@@ -1,0 +1,147 @@
+% !TEX program = lualatex
+%% -----------------------------------------------------------------
+%% Diplomová práca - Postkvantový elektronický volebný systém PQKryvos
+%% -----------------------------------------------------------------
+
+\RequirePackage{xcolor}
+\RequirePackage{fvextra}
+\documentclass{tukethesis}
+\usepackage{iftex}
+\ifLuaTeX
+  \usepackage{luatexbase}
+\fi
+\usepackage{dirtree}
+\setdefaultlanguage{slovak}
+\setotherlanguage[variant=british]{english}
+
+% Základná typografia a rozloženie riadkov
+\tolerance=1000
+\emergencystretch=1.5em
+\linepenalty=10
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{etoolbox}
+\DeclareLanguageMapping{american}{english-iso}
+\DeclareLanguageMapping{british}{english-iso}
+\addbibresource{bibliography.bib}
+\input{acronyms}
+\input{metadata}
+\ifdefined\printable
+   \hypersetup{hidelinks}
+\fi
+
+% Balíky pre tabuľky, vektorové schémy, grafy a výpisy kódu
+\usepackage{xcolor}
+\definecolor{codebg}{rgb}{0.97,0.97,0.97}
+\definecolor{tukeNavy}{HTML}{1B365D}
+\definecolor{tukeBlue}{HTML}{2B6CB0}
+\definecolor{tukeTeal}{HTML}{0F766E}
+\definecolor{tukeAmber}{HTML}{B45309}
+\definecolor{tukeSlate}{HTML}{475569}
+\definecolor{tukeLight}{HTML}{F1F5F9}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{newfloat}
+\usepackage{tocloft}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{arydshln}
+\usepackage{booktabs}
+
+% Konfigurácia minted pre zdrojové kódy a výpisy príkazov
+\usepackage[chapter]{minted}
+\usemintedstyle{perldoc}
+
+\newlistof{listings}{lol}{\bfseries Zoznam výpisov}
+\newcommand{\listingscaptionname}{Výpis}
+
+\renewcommand{\cftlistingsdotsep}{\cftdotsep}
+\setlength{\cftbeforelistingsskip}{\bigskipamount}
+\makeatletter
+\newlength{\listingsentryskip}
+\setlength{\listingsentryskip}{0\baselineskip}
+\renewcommand*{\l@listings}[2]{%
+  \vskip\listingsentryskip%
+  \@dottedtocline{1}{1.5em}{2.25em}{#1}{#2}%
+}
+\makeatother
+
+\setlength{\cftlistingsnumwidth}{2.25em}
+\setlength{\cftlistingsindent}{1.5em}
+
+\makeatletter
+\@ifundefined{c@mycodecounter}{%
+  \newcounter{mycodecounter}%
+  \@ifundefined{c@chapter}{}{\counterwithin{mycodecounter}{chapter}}%
+  \renewcommand{\themycodecounter}{\ifnum\value{chapter}>0 \thechapter.\fi\arabic{mycodecounter}}%
+}{}
+\makeatother
+
+\setminted{
+  fontsize=\footnotesize,
+  breaklines=true,
+  linenos=false,
+  autogobble=true,
+  breakanywhere=true,
+  breakafter=,,
+  breakbefore=,,
+}
+
+\newcommand{\codecaption}[1]{%
+  \par%
+  \refstepcounter{mycodecounter}%
+  \addcontentsline{lol}{listings}{\protect\numberline{\themycodecounter}#1}%
+  \vspace{\abovecaptionskip}%
+  \begingroup%
+  \centering%
+  \listingscaptionname~\themycodecounter: #1\par%
+  \endgroup%
+  \vspace{\belowcaptionskip}%
+}
+
+% Algoritmy a pseudokódy (rovnaký štýl ako v bakalárskej práci)
+\usepackage[ruled,vlined,linesnumbered,noend,algosection]{algorithm2e}
+\SetKwComment{tcp}{/* }{ */}
+\SetCommentSty{smalleralgostyle}
+\newcommand{\smalleralgostyle}[1]{\footnotesize\texttt{#1}}
+\SetKwFor{ForDownTo}{Pre}{do}{end}
+\newcommand{\KwBy}[1]{by #1}
+\SetKwInput{KwIn}{Vstup}
+\SetKwInput{KwOut}{Výstup}
+\SetKwInput{KwData}{Dáta}
+\SetKwInput{KwResult}{Výsledok}
+
+\SetAlgorithmName{Algoritmus}{Algoritmus}{Zoznam algoritmov}
+\SetAlgoNoLine%
+\SetAlgoLined%
+\SetNlSty{textbf}{}{:}%
+
+\begin{document}
+
+%% Titulné strany, abstrakty, čestné vyhlásenie, poďakovanie a obsahy
+\frontmatter{}
+
+%% Kapitoly diplomovej práce
+\include{chapters/01-introduction}
+\include{chapters/02-protocol-design}
+\include{chapters/03-implementation}
+\include{chapters/04-validation-and-performance}
+\include{chapters/05-summary}
+
+%% Zoznam použitej literatúry
+\backmatter{}
+
+%% Zoznamy výpisov a prílohy
+\include{appendixes/00-list}
+\appendix
+\renewcommand\chaptername{\appendixname}
+\include{appendixes/user.manual}
+\include{appendixes/structure}
+
+\end{document}
