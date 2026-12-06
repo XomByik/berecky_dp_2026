@@ -319,7 +319,7 @@ otvorenie autentifikovane zašifruje šifra
 
     \node[blk, below=0.95cm of hkdf] (gcm) {AES-256-GCM\\(12 B nonce)};
     \node[io, left=1.1cm of gcm] (plain) {Otvorenie $(v_k, r_k)$};
-    \node[io, right=1.1cm of gcm] (out) {Šifrový text\\+ 16 B GCM tag};
+    \node[io, right=1.1cm of gcm] (out) {Šifrovaný text\\+ 16 B GCM tag};
 
     \draw[arr] (pk) -- (kem);
     \draw[arr] (kem) -- (kemct);
@@ -513,7 +513,7 @@ Goldilocks.
 Námietka zverejní iba 32-bajtovú hodnotu $m$ pre spornú obálku spolu s dôkazom
 Ligero, takže tajný kľúč autority ostáva chránený. Verejný overovateľ potom
 deterministicky zopakuje \acrfull{fo} zapuzdrenie \acrshort{ml-kem} pre hodnotu
-$m$. Ak opätovne vytvorený šifrový text alebo tag \acrshort{gcm} nesedí, chyba
+$m$. Ak opätovne vytvorený šifrovaný text alebo tag \acrshort{gcm} nesedí, chyba
 je dokázaná. Ak sa obálka dešifruje v poriadku, overovateľ porovná
 $\mathrm{Com}(v_k, r_k)$ so zverejneným záväzkom $c_k$ a neoprávnenú námietku
 zamietne (Algoritmus~\ref{alg:complaint}).
