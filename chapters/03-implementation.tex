@@ -282,8 +282,8 @@ nepoužívané obvody dešifrovania.
 Kryptografická vrstva v súbore \texttt{src/crypto.cpp} obaľuje volania knižníc
 \texttt{liboqs} a \texttt{OpenSSL}. Pri overovaní námietky musí overovateľ
 zopakovať zapuzdrenie \acrshort{ml-kem}-768 deterministicky pre hodnotu $m$.
-Použitá verzia \texttt{liboqs} nemá priame rozhranie na zadanie semena, preto
-sme cez \texttt{std::call\_once} zaregistrovali vlastný zdroj náhodnosti s
+Použitá verzia \texttt{liboqs} nemá priame rozhranie na zadanie počiatočnej
+hodnoty, preto sme cez \texttt{std::call\_once} zaregistrovali vlastný zdroj náhodnosti s
 príznakom \texttt{thread\_local}. Bežne volá systémový generátor
 \texttt{RAND\_bytes}, no počas kontroly \acrshort{fo} jednorazovo vráti $32$
 bajtov hodnoty $m$ a overí ich úplné spotrebovanie.
