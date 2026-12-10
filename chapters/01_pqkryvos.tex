@@ -1,0 +1,464 @@
+\chapter{Návrh a implementácia volebného systému PQKryvos}
+\label{chap:pqkryvos}
+
+V praktickej časti diplomovej práce sme realizovali postkvantový elektronický volebný systém založený na protokole PQKryvos~\cite{pqkryvos2026}. Systém podporuje \textbf{voliteľný počet kandidátov} $M$ v rozsahu $2 \le M \le 486$ (nastavovaný pri príprave volieb) a využíva tri nezávislé sčítacie autority, ktoré pri sčítaní spolupracujú v plnoprahovom modeli (3 z 3).
+
+Protokol nevyžaduje dôveryhodné počiatočné nastavenie dôkazového systému a podľa konfigurácie volieb pracuje v dvoch režimoch zverejnenia výsledku:
+\begin{itemize}
+    \item \textbf{skryté počty (\texttt{hidden})} -- verejnosť sa dozvie iba víťaza (alebo víťazov pri remíze) a celkový počet prijatých a vyradených hlasov, pričom správnosť výsledku potvrdzuje priložený kryptografický dôkaz a počty hlasov jednotlivých kandidátov ostávajú skryté (\emph{tally-hiding}),
+    \item \textbf{verejné počty (\texttt{public})} -- výsledok navyše zverejní aj počty hlasov pre každého kandidáta, ktorých správnosť možno verejne overiť bez odhalenia voľby ktoréhokoľvek jednotlivého voliča.
+\end{itemize}
+
+Celá aplikácia je naprogramovaná v jazyku C++20 a v aritmetických obvodoch Circom~2.2.3 a po preklade je dostupná ako samostatný spustiteľný program (\texttt{build/pqkryvos} v systéme Linux, prípadne \texttt{pqkryvos.exe} v systéme Windows).
+
+% ============================================================================
+\section{Architektúra systému a úlohy účastníkov}
+\label{sec:architektura}
+
+Táto podkapitola predstavuje celkovú štruktúru navrhnutého volebného systému, rozdelenie zodpovednosti medzi jeho zložky, štyri fázy životného cyklu volieb a bezpečnostný model troch sčítacích autorít.
+
+Aby tajnosť hlasovania ani priebeh volieb nezáviseli od jedného servera, systém rozdeľuje úlohy medzi tri hlavné zložky, ktorým zodpovedá aj rozdelenie interaktívneho menu aplikácie: \textbf{volebný server}, \textbf{verejnú nástenku} a \textbf{klienta voliča} (Obrázok~\ref{fig:architektura}).
+
+\begin{figure}[t!]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}
+        \node[pqbox, minimum width=5.0cm] (board) at (0, 0)
+            {\textbf{Verejná nástenka (BB)}\\{\footnotesize beží na Autorite 0 (\texttt{:8540})}\\{\footnotesize \texttt{voting} $\rightarrow$ \texttt{checking} $\rightarrow$ \texttt{sealed}}};
+
+        \node[pqbox, minimum width=4.4cm, above=1.85cm of board] (client)
+            {\textbf{Klient / Volič}\\{\footnotesize výber kandidáta, ZKP,}\\{\footnotesize podpis a overenie}};
+
+        \node[pqbox, minimum width=4.2cm, left=4.0cm of client] (setup)
+            {\textbf{Volebná autorita}\\{\footnotesize príprava \texttt{setup.json},}\\{\footnotesize kľúče a obvody}};
+
+        \node[pqbox, minimum width=4.3cm, below=2.0cm of board] (n1)
+            {\textbf{Autorita 1}\\{\footnotesize \texttt{https://localhost:8541}}\\{\footnotesize vlastné $(pk_1, sk_1)$}};
+        \node[pqbox, minimum width=4.3cm, left=0.9cm of n1] (n0)
+            {\textbf{Autorita 0}\\{\footnotesize \texttt{https://localhost:8540}}\\{\footnotesize $(pk_0, sk_0)$ + sčítanie}};
+        \node[pqbox, minimum width=4.3cm, right=0.9cm of n1] (n2)
+            {\textbf{Autorita 2}\\{\footnotesize \texttt{https://localhost:8542}}\\{\footnotesize vlastné $(pk_2, sk_2)$}};
+
+        \draw[pqarr] (setup.east) -- node[pqlbl, above=2pt] {manifest\\\texttt{setup.json} a kľúče} (client.west);
+        \draw[pqarr] (setup.south) |- node[pqlbl, pos=0.25, left] {parametre\\a obvody} (board.west);
+
+        \draw[pqarr] ([xshift=-0.75cm]client.south) -- node[pqlbl, left] {HTTPS (TLS 1.3)\\hlas + ZKP} ([xshift=-0.75cm]board.north);
+        \draw[pqarr] ([xshift=0.75cm]board.north) -- node[pqlbl, right] {potvrdenie \texttt{receipt}\\a výsledok} ([xshift=0.75cm]client.south);
+
+        \coordinate (bus) at ($(board.south)+(0,-0.85)$);
+        \draw[pqdarr] (board.south) -- (n1.north);
+        \fill (bus) circle (1.4pt);
+        \draw[pqdarr] (bus) -| (n0.north);
+        \draw[pqdarr] (bus) -| (n2.north);
+        \node[pqlbl, right] at ($(n0.north)+(0.08,0.55)$) {obálka 0};
+        \node[pqlbl, right] at ($(n1.north)+(0.08,0.55)$) {obálka 1};
+        \node[pqlbl, right] at ($(n2.north)+(0.08,0.55)$) {obálka 2};
+
+        \draw[pqarr] (n1.south) -- ++(0,-0.65) -| node[pqlbl, pos=0.25, below] {\texttt{ACK} + čiastkový súčet 1} ([xshift=0.55cm]n0.south);
+        \draw[pqarr] (n2.south) -- ++(0,-1.45) -| node[pqlbl, pos=0.25, below] {\texttt{ACK} + čiastkový súčet 2} ([xshift=-0.55cm]n0.south);
+    \end{tikzpicture}%
+    }
+    \caption{Architektúra volebného systému PQKryvos, sieťové porty a tok údajov medzi účastníkmi.}
+    \label{fig:architektura}
+\end{figure}
+
+\textbf{Volebný server} združuje prípravu volieb (rolu volebnej autority) a prevádzku troch nezávislých sčítacích autorít. Pred začiatkom volieb volebná autorita nastaví počet kandidátov $M$ ($2 \le M \le 486$), ich mená a režim výsledku, vygeneruje kľúče a parametre, skompiluje päť overovacích obvodov a podpíše nemenný manifest \texttt{setup.json}. Samotná volebná autorita nedostáva žiadne podiely hlasov a slúži iba na prípravu a administratívne uzavretie volieb. Počas volieb bežia po sieti tri HTTPS servery (sčítacie autority 0, 1 a 2 na portoch \texttt{8540} až \texttt{8542}). Každý z nich má vlastný tajný kľúč a po skončení hlasovania sa podieľa na kontrole a sčítaní hlasov.
+
+\textbf{Verejná nástenka (\emph{Bulletin Board})} slúži ako verejné a autentifikované úložisko prijatých hlasov a námietok. V lokálnom nasadení ju prevádzkuje autorita~0 na adrese \texttt{https://localhost:8540}. Jej úlohou je overovať oprávnenosť voliča, podpis, dôkaz platnosti hlasu aj duplicity, vydávať podpísané potvrdenie (\texttt{receipt}) s poradovým číslom hlasu a riadiť prechod fáz volieb (\texttt{voting} $\rightarrow$ \texttt{checking} $\rightarrow$ \texttt{sealed}).
+
+\textbf{Klient} predstavuje rozhranie na strane používateľa. V úlohe voliča pripraví, podpíše a odošle hlas na verejnú nástenku. Po skončení volieb vie ten istý klient v úlohe nezávislého overovateľa skontrolovať konečný súbor \texttt{result.json} -- overí všetky podpisy, dôkazy aj započítanie svojho potvrdenia \texttt{receipt}.
+
+Priebeh celých volieb rozdeľuje systém do štyroch nadväzujúcich fáz (Obrázok~\ref{fig:fazy_volieb}).
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}
+        \node[pqbox, minimum width=3.6cm, minimum height=1.85cm] (p1)
+            {\textbf{1. Príprava}\\{\footnotesize (\texttt{setup})}\\[2pt]{\footnotesize parametre BDLOP,}\\{\footnotesize kľúče a \texttt{setup.json}}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.85cm, right=0.85cm of p1] (p2)
+            {\textbf{2. Hlasovanie}\\{\footnotesize (\texttt{voting})}\\[2pt]{\footnotesize hlasy + \texttt{ballot},}\\{\footnotesize potvrdenie \texttt{receipt}}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.85cm, right=0.85cm of p2] (p3)
+            {\textbf{3. Kontrola}\\{\footnotesize (\texttt{checking})}\\[2pt]{\footnotesize námietky \texttt{dec\_k},}\\{\footnotesize 3 zhodné \texttt{ACK}}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.85cm, right=0.85cm of p3] (p4)
+            {\textbf{4. Uzavretie}\\{\footnotesize (\texttt{sealed})}\\[2pt]{\footnotesize súčet na Autorite 0,}\\{\footnotesize dôkaz \texttt{result}}};
+
+        \draw[pqarr] (p1.east) -- (p2.west);
+        \draw[pqarr] (p2.east) -- (p3.west);
+        \draw[pqarr] (p3.east) -- (p4.west);
+    \end{tikzpicture}%
+    }
+    \caption{Štyri fázy životného cyklu volieb v systéme PQKryvos a hlavné operácie v každej z nich.}
+    \label{fig:fazy_volieb}
+\end{figure}
+
+Systém používa \textbf{plnoprahový model (3 z 3)}. Voličovi na odovzdanie hlasu stačí spojenie s verejnou nástenkou, no na vyhodnotenie výsledku sa musia zapojiť všetky tri sčítacie autority. Keďže je každý hlas rozdelený na tri náhodné podiely, ani jedna a ani dve spolupracujúce autority nedokážu zistiť voľbu žiadneho voliča. Na prelomenie tajnosti by bolo potrebné skompromitovať všetky tri nezávislé servery naraz. Nevýhodou plného prahu (3 z 3) je nižšia dostupnosť, pretože výpadok jednej autority znemožní sčítanie. Pri celoštátnych voľbách by sa preto namiesto plného prahu zvolil čiastočný prah, napríklad 3 z 5.
+
+% ============================================================================
+\section{Princíp ochrany hlasu a práca sčítacích autorít}
+\label{sec:princip}
+
+V tejto podkapitole najprv vysvetľujeme zakódovanie a rozdelenie hlasu na tri tajné podiely. Následne rozoberáme tri základné prvky hlasovacieho lístka (\textbf{hybridnú šifrovanú obálku}, \textbf{záväzok} a \textbf{dôkaz s nulovou znalosťou}) a postup, akým ich sčítacie autority využívajú pri kontrole a sčítaní volieb. Spracovanie jedného hlasu na zariadení voliča ilustruje Obrázok~\ref{fig:zivot_hlasu}.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}
+        \node[pqbox, minimum width=3.6cm, minimum height=1.65cm] (s1)
+            {\textbf{1. Voľba voliča}\\{\footnotesize $c \in \{0,\dots,M-1\}$}\\{\footnotesize vektor $[0,1,0,\dots]$}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.65cm, right=0.85cm of s1] (s2)
+            {\textbf{2. Rozdelenie (3 z 3)}\\{\footnotesize náhodné podiely}\\{\footnotesize $v_0, v_1, v_2 \in \mathbb{F}_q^{486}$}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.65cm, right=0.85cm of s2] (s3)
+            {\textbf{3. Záväzky a obálky}\\{\footnotesize $c_k = \mathrm{Com}(v_k, r_k)$}\\{\footnotesize ML-KEM + AES-GCM}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.65cm, right=0.85cm of s3] (s4)
+            {\textbf{4. Dôkaz a podpis}\\{\footnotesize Ligero (\texttt{ballot})}\\{\footnotesize podpis ML-DSA-65}};
+
+        \draw[pqarr] (s1.east) -- (s2.west);
+        \draw[pqarr] (s2.east) -- (s3.west);
+        \draw[pqarr] (s3.east) -- (s4.west);
+    \end{tikzpicture}%
+    }
+    \caption{Spracovanie jedného hlasu na zariadení voliča pred odoslaním na verejnú nástenku.}
+    \label{fig:zivot_hlasu}
+\end{figure}
+
+\subsection{Zakódovanie hlasu a aditívne zdieľanie tajomstva}
+
+Všetky výpočty hlasov, záväzkov a dôkazov prebiehajú v 64-bitovom konečnom prvočíselnom poli \textbf{Goldilocks} $\mathbb{F}_q$ s modulom
+\begin{equation}
+    q = 2^{64} - 2^{32} + 1 = 18\,446\,744\,069\,414\,584\,321.
+\end{equation}
+Voľba kandidáta $c \in \{0, 1, \dots, M - 1\}$ sa zapíše kódovaním \emph{one-hot}: na pozíciu zvoleného kandidáta sa uloží hodnota $1$ a na všetky ostatné pozície hodnota $0$. Vektor sa následne doplní nulami na dĺžku $486$ koeficientov podľa stupňa redukčného polynómu $\Phi_{729}(X)$. Z tejto dĺžky vyplýva horná hranica počtu kandidátov $M \le 486$.
+
+Volič rozdelí vektor $v$ metódou \textbf{aditívneho zdieľania tajomstva} na tri zdanlivo náhodné podiely $v_0, v_1, v_2$. Prvé dva podiely vygeneruje náhodne z poľa $\mathbb{F}_q$ (ak náhodné 64-bitové číslo dosiahne alebo prekročí modul $q$, zahodí sa a vygeneruje nové, aby mali všetky hodnoty rovnakú pravdepodobnosť výskytu) a tretí podiel dopočíta tak, aby platilo:
+\begin{equation}
+    v_0 + v_1 + v_2 \equiv v \pmod{q}.
+\end{equation}
+
+Princíp možno ilustrovať na malom príklade so štyrmi kandidátmi ($M = 4$) a zjednodušeným modulom $q = 17$. Prvý volič zvolí druhého kandidáta ($[0, 1, 0, 0]$), druhý volič prvého kandidáta ($[1, 0, 0, 0]$) a obaja rozdelia svoj hlas na tri podiely (Tabuľka~\ref{tab:priklad_zdielanie}).
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Ilustračný príklad aditívneho zdieľania a sčítania dvoch hlasov pre 4 kandidátov nad modulom $q = 17$.}
+    \label{tab:priklad_zdielanie}
+    \begin{tabular}{@{}p{3.0cm}p{2.3cm}p{2.4cm}p{2.4cm}p{2.4cm}@{}}
+        \toprule
+        \textbf{Úroveň výpočtu} & \textbf{Skrytý hlas} & \textbf{Autorita 0} & \textbf{Autorita 1} & \textbf{Autorita 2} \\
+        \midrule
+        Volič 1 (kandidát 1) & $[0, 1, 0, 0]$ & $[5, 7, 12, 3]$ & $[9, 5, 1, 10]$ & $[3, 6, 4, 4]$ \\
+        Volič 2 (kandidát 0) & $[1, 0, 0, 0]$ & $[11, 4, 8, 15]$ & $[2, 10, 6, 9]$ & $[5, 3, 3, 10]$ \\
+        \midrule
+        \textbf{Čiastkový súčet} ($\bmod\,17$) & -- & $[16, 11, 3, 1]$ & $[11, 15, 7, 2]$ & $[8, 9, 7, 14]$ \\
+        \midrule
+        \textbf{Celkový výsledok} & \multicolumn{4}{l}{$([16, 11, 3, 1] + [11, 15, 7, 2] + [8, 9, 7, 14]) \bmod 17 = \mathbf{[1, 1, 0, 0]}$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Príklad v Tabuľke~\ref{tab:priklad_zdielanie} ukazuje, že jednotlivý podiel ani čiastkový súčet jednej či dvoch autorít neprezradí nič o voľbe ani o priebežnom stave volieb (hodnota $14$ pri štvrtom kandidátovi u Autority~2 patrí kandidátovi s $0$ hlasmi). Po skončení hlasovania každá autorita sčíta iba svoje podiely do jedného čiastkového súčtu a súčet všetkých troch čiastkových súčtov modulo $q$ obnoví celkový výsledok ($[1, 1, 0, 0]$) bez otvárania jednotlivých lístkov.
+
+\subsection{Obálka, záväzok a dôkaz s nulovou znalosťou}
+
+Každý hlasovací lístok (\texttt{ballot}) odoslaný na verejnú nástenku spája tri kryptografické prvky doplnené o digitálny podpis voliča \textbf{ML-DSA-65}~\cite{fips204}. Pred vytvorením podpisu sa údaje v zázname JSON vždy usporiadajú do jednotného tvaru (zoradia sa kľúče podľa abecedy) a doplnia o názov danej operácie, napríklad \texttt{ballot} alebo \texttt{result}. Každý počítač tak z rovnakých údajov vytvorí totožnú postupnosť bajtov a platný podpis z jedného kroku volieb nemožno zneužiť v inom.
+
+Ku každému podielu hlasu $v_k$ si volič vygeneruje aj náhodný \textbf{maskovací vektor $r_k$}, zložený z 13 polynómov s malými koeficientmi z množiny $\{-1, 0, 1\}$. Tento vektor slúži pri výpočte záväzku na utajenie samotného podielu (rovnaký hlas vytvorí pri každom použití iný záväzok) a ukladá sa spolu s podielom $v_k$ do šifrovanej obálky, aby si autorita neskôr mohla overiť zhodu so záväzkom.
+
+\textbf{Hybridná šifrovaná obálka (\texttt{envelope})} zabezpečuje dôverný prenos podielu hlasu $v_k$ a maskovacieho vektora $r_k$ pre jednu konkrétnu autoritu. Každý hlas obsahuje tri obálky, pričom každú otvorí iba príslušná autorita svojím tajným kľúčom \texttt{kem.sk}. Konštrukciu obálky, ktorá spája výmenu kľúčov so symetrickým šifrovaním, zobrazuje Obrázok~\ref{fig:obalka}:
+\begin{enumerate}
+    \item Mechanizmus výmeny kľúčov \textbf{ML-KEM-768}~\cite{fips203} vytvorí pre verejný kľúč autority~$k$ jednorazové 32-bajtové zdieľané tajomstvo $K$ a zapuzdrený šifrovaný text $ct_{\mathrm{KEM}}$ ($1088\,\mathrm{B}$). Tento šifrovaný text sa prikladá do obálky a slúži na to, aby si autorita~$k$ pomocou svojho tajného kľúča \texttt{kem.sk} dokázala obnoviť rovnaké tajomstvo $K$, z ktorého následne odvodí šifrovací kľúč AES.
+    \item Funkcia \textbf{HKDF-SHA-256}~\cite{rfc5869} (s prázdnou soľou a kontextom AAD v parametri \texttt{info}) odvodí z tajomstva $K$ 256-bitový kľúč AES.
+    \item Šifra \textbf{AES-256-GCM}~\cite{nist80038d} (s 12-bajtovým náhodným \emph{nonce} a 16-bajtovým autentifikačným tagom) zašifruje dvojicu $(v_k, r_k)$.
+\end{enumerate}
+
+Pridružené autentifikované dáta (\textbf{AAD}) viažu šifrovanie na identifikátor volieb, hash manifestu, identifikátor voliča a hlasu, index autority a odtlačok SHA-512 príslušného záväzku $c_k$, takže obálku nemožno preniesť do iného hlasu.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{0.96\textwidth}{!}{%
+    \begin{tikzpicture}
+        \node[pqbox, minimum width=4.2cm] (pk)
+            {Verejný kľúč $pk_k$\\{\footnotesize ($1184\,\mathrm{B}$)}};
+        \node[pqbox, minimum width=4.2cm, below=1.15cm of pk] (aad)
+            {\textbf{Kontext AAD}\\{\footnotesize (voľby, volič, $c_k$)}};
+        \node[pqbox, minimum width=4.2cm, below=1.15cm of aad] (open)
+            {\textbf{Podiel a maskovanie}\\{\footnotesize $(v_k, r_k)$}};
+
+        \node[pqbox, minimum width=3.8cm, right=2.1cm of pk] (kem)
+            {\textbf{ML-KEM-768}\\{\footnotesize zapuzdrenie}};
+        \node[pqbox, minimum width=3.8cm, below=1.15cm of kem] (hkdf)
+            {\textbf{HKDF-SHA-256}\\{\footnotesize prázdna soľ}};
+        \node[pqbox, minimum width=3.8cm, below=1.15cm of hkdf] (aes)
+            {\textbf{AES-256-GCM}\\{\footnotesize $12\,\mathrm{B}$ nonce}};
+
+        \node[pqbox, minimum width=3.8cm, right=1.8cm of kem] (ctkem)
+            {Šifrovaný text $ct_{\mathrm{KEM}}$\\{\footnotesize ($1088\,\mathrm{B}$)}};
+        \node[pqbox, minimum width=3.8cm, right=1.8cm of aes] (ctaes)
+            {Šifrovaný text\\{\footnotesize + $16\,\mathrm{B}$ GCM tag}};
+
+        \draw[pqarr] (pk.east) -- (kem.west);
+        \draw[pqarr] (kem.east) -- (ctkem.west);
+        \draw[pqarr] (kem.south) -- node[pqlbl, right] {tajomstvo $K$ ($32\,\mathrm{B}$)} (hkdf.north);
+        \draw[pqarr] (hkdf.south) -- node[pqlbl, right] {kľúč AES ($32\,\mathrm{B}$)} (aes.north);
+
+        \coordinate (branch) at ($(aad.east)!0.5!(hkdf.west)$);
+        \draw[pqarr] (aad.east) -- (hkdf.west);
+        \fill (branch) circle (1.4pt);
+        \draw[pqarr] (branch) |- ([yshift=0.28cm]aes.west);
+
+        \draw[pqarr] (open.east) -- (aes.west);
+        \draw[pqarr] (aes.east) -- (ctaes.west);
+    \end{tikzpicture}%
+    }
+    \caption{Konštrukcia hybridnej šifrovanej obálky pre podiel hlasu a maskovanie $(v_k, r_k)$ s väzbou na kontext AAD.}
+    \label{fig:obalka}
+\end{figure}
+
+\textbf{Záväzok (\texttt{commitment})} je verejný kryptografický odtlačok obsahu obálky vytvorený mriežkovou schémou BDLOP~\cite{baum2018bdlop} nad okruhom polynómov
+\begin{equation}
+    R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
+\end{equation}
+Vďaka homomorfnosti záväzkov sa súčet troch záväzkov jedného hlasu priamo rovná záväzku k celému hlasu:
+\begin{equation}
+    c_0 + c_1 + c_2 = \mathrm{Com}(v_0, r_0) + \mathrm{Com}(v_1, r_1) + \mathrm{Com}(v_2, r_2) = \mathrm{Com}(v, \bar{r}),
+\end{equation}
+kde súhrnný maskovací vektor je $\bar{r} = r_0 + r_1 + r_2$.
+
+\textbf{Dôkaz s nulovou znalosťou (\texttt{proof})} potvrdzuje správnosť výpočtu bez odhalenia tajných dát pomocou postkvantového systému \textbf{Ligero}~\cite{ames2017ligero} nad obvodmi R1CS v jazyku \textbf{Circom}~\cite{circom_docs}. Vďaka homomorfnosti obsahuje jeden hlasovací lístok \textbf{tri obálky, tri záväzky, ale iba jeden spoločný dôkaz \texttt{ballot}}, ktorý nad súčtom $c_0 + c_1 + c_2$ overí platnosť voľby:
+\begin{equation}
+    v_i \cdot (v_i - 1) = 0 \quad (i \in \{0, 1, \dots, M - 1\}), \qquad \sum_{i=0}^{M-1} v_i = 1,
+\end{equation}
+nulovosť zvyšných koeficientov $v_M, \dots, v_{485}$ a malý rozsah maskovania $\bar{r} \in [-3, 3]$. Prehľad všetkých piatich obvodov uvádza Tabuľka~\ref{tab:obvody}.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Prehľad piatich aritmetických obvodov R1CS v systéme PQKryvos.}
+    \label{tab:obvody}
+    \begin{tabular}{@{}p{2.9cm}p{2.5cm}p{8.0cm}@{}}
+        \toprule
+        \textbf{Obvod} & \textbf{Fáza volieb} & \textbf{Čo dôkaz potvrdzuje bez odhalenia tajných dát} \\
+        \midrule
+        \texttt{ballot} & Hlasovanie\newline(\texttt{voting}) & Súčet troch záväzkov patrí platnému \emph{one-hot} hlasu spomedzi $M$ kandidátov a maskovací vektor leží v $[-3, 3]$. \\
+        \addlinespace
+        \texttt{dec\_0}, \texttt{dec\_1},\newline\texttt{dec\_2} & Kontrola\newline(\texttt{checking}) & Autorita $k$ správne dešifrovala spornú obálku svojím tajným kľúčom na 32-bajtovú počiatočnú hodnotu $m$. \\
+        \addlinespace
+        \texttt{result} & Uzavretie\newline(\texttt{sealed}) & Sčítaný záväzok zodpovedá celkovým počtom pre $M$ kandidátov s uvedenými víťazmi (v režime \texttt{public} aj jednotlivým počtom) a maskovanie nepresahuje $\pm 3000$. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Postup sčítacích autorít pri kontrole a sčítaní}
+\label{sec:praca_autorit}
+
+Po uzavretí hlasovania pracujú všetky tri sčítacie autority (0, 1 a 2) s obálkami, záväzkami a dôkazmi v štyroch krokoch:
+
+\begin{enumerate}
+    \item \textbf{Overenie dôkazov z nástenky:}
+    Každá autorita si stiahne podpísanú snímku nástenky a nezávisle overí podpisy voličov aj všetky dôkazy \texttt{ballot}, aby mala istotu, že pracuje iba s platnou sadou hlasov.
+
+    \item \textbf{Otvorenie vlastných obálok:}
+    Z každého hlasu si autorita vyberie iba \textbf{svoju} šifrovanú obálku a odomkne ju svojím tajným kľúčom \texttt{kem.sk}, čím získa svoj podiel $v_k$ a maskovací vektor $r_k$.
+
+    \item \textbf{Kontrola voči záväzku a prípadná overiteľná námietka:}
+    Autorita vypočíta $\mathrm{Com}(v_k, r_k)$ a porovná ho so zverejneným záväzkom $c_k$:
+    \begin{itemize}
+        \item ak platí $\mathrm{Com}(v_k, r_k) = c_k$, pripočíta podiel do svojho lokálneho čiastkového súčtu,
+        \item ak sa obálku nepodarí dešifrovať alebo jej obsah nezodpovedá záväzku (napríklad ak kompromitovaný klientsky softvér vložil do obálky poškodené dáta), autorita nesmie hlas svojvoľne zmazať. Namiesto toho podá \emph{overiteľnú námietku}: zverejní 32-bajtovú počiatočnú hodnotu $m$ (náhodný vstup, z ktorého klient pri zapuzdrení ML-KEM-768 odvodil šifrovací kľúč danej obálky) a priloží dôkaz \texttt{dec\_k}, ktorý potvrdzuje, že túto hodnotu získala svojím tajným kľúčom bez jeho odhalenia. Nástenka aj každý nezávislý overovateľ potom z hodnoty $m$ a verejného kľúča autority znova prepočítajú šifrovanie danej obálky. Ak sa chyba potvrdí, hlas sa vyradí zo sčítania. Ak sa obálka otvorí v poriadku a zodpovedá záväzku, systém neoprávnenú námietku odmietne.
+    \end{itemize}
+    Na záver autorita skontroluje zhodu svojho lokálneho čiastkového súčtu so súčtom jej zverejnených záväzkov a podpíše potvrdenie zhody \texttt{ACK}.
+
+    \item \textbf{Spojenie troch čiastkových súčtov a dôkaz výsledku:}
+    Po zapečatení nástenky tromi zhodnými \texttt{ACK} zabalí každá autorita svoj \textbf{jeden hotový čiastkový súčet} do novej hybridnej šifrovanej obálky (pomocou ML-KEM-768 a AES-256-GCM) adresovanej určenej Autorite~0 a podpíše ho. Autorita~0 dešifruje tieto tri čiastkové súčty, overí ich voči príslušným súčtom záväzkov na nástenke, spočíta ich dokopy ($T = T_0 + T_1 + T_2 \bmod q$) a vytvorí konečný \textbf{dôkaz \texttt{result}} potvrdzujúci víťazov (v režime \texttt{public} aj počty) voči súčtu všetkých platných záväzkov.
+\end{enumerate}
+
+Stručné porovnanie úlohy všetkých troch prvkov z pohľadu autorít zhŕňa Tabuľka~\ref{tab:tri_prvky}.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Porovnanie šifrovanej obálky, záväzku a dôkazu a ich využitie sčítacími autoritami.}
+    \label{tab:tri_prvky}
+    \begin{tabular}{@{}p{2.3cm}p{2.7cm}p{3.7cm}p{4.5cm}@{}}
+        \toprule
+        \textbf{Prvok} & \textbf{Kto ho vytvorí} & \textbf{Čo skrýva alebo chráni} & \textbf{Využitie sčítacími autoritami} \\
+        \midrule
+        \textbf{Obálka}\newline(\texttt{envelope}) & Volič (3 obálky) a autority (čiastkový súčet pre Autoritu 0) & Tajný podiel $v_k$ a maskovanie $r_k$ (ML-KEM-768 + AES-GCM) & Otvárajú ju kľúčom \texttt{kem.sk} na získanie podielov a balia do nej svoj čiastkový súčet \\
+        \addlinespace[2pt]
+        \textbf{Záväzok}\newline(\texttt{commitment}) & Volič (3 záväzky BDLOP ku každému hlasu) & Verejne uzamkne hodnotu proti zámene a umožňuje sčítanie & Kontrolujú ním pravosť obsahu obálky aj zhodu čiastkových a celkových súčtov \\
+        \addlinespace[2pt]
+        \textbf{Dôkaz}\newline(\texttt{proof}) & Volič (\texttt{ballot}), autorita (\texttt{dec\_k}), Autorita 0 (\texttt{result}) & Potvrdzuje platnosť výpočtu bez odhalenia tajných dát & Overujú platnosť hlasov, dokazujú chybnú obálku a potvrdzujú správny výsledok \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\FloatBarrier
+
+% ============================================================================
+\section{Zabezpečenie sieťovej komunikácie}
+\label{sec:siet}
+
+Všetky sieťové prenosy medzi klientom, verejnou nástenkou a sčítacími autoritami prebiehajú nad protokolom \textbf{HTTPS} s postkvantovou konfiguráciou \textbf{TLS~1.3}~\cite{rfc8446}. Prenos správ zabezpečuje knižnica \texttt{cpp-httplib}~\cite{cpp_httplib} prepojená s rozhraním OpenSSL~4.1.1 (minimálna potrebná verzia 3.5)~\cite{openssl_docs}.
+
+Funkcia \texttt{configure\_post\_quantum\_tls} v súbore \texttt{src/crypto.cpp} nastavuje zhodnú konfiguráciu na serveri aj u klienta:
+\begin{itemize}
+    \item vynútený protokol \textbf{TLS vo verzii 1.3},
+    \item výmena relačných kľúčov využíva len postkvantovo bezpečný algoritmus \textbf{ML-KEM-768} (\texttt{MLKEM768}),
+    \item autentifikácia servera vyžaduje certifikát podpísaný algoritmom \textbf{ML-DSA-65} (\texttt{mldsa65}).
+\end{itemize}
+
+Klient pri každom spojení overuje certifikát servera voči dôveryhodnej lokálnej certifikačnej autorite (\texttt{ca.pem}) aj zhodu názvu hostiteľa (\texttt{localhost}). Keďže dôkazy Ligero majú veľkosť niekoľkých megabajtov, komunikácia povoľuje prenos správ do limitu $512\,\mathrm{MiB}$, používa kompresiu prenosu a časový limit $600\,\mathrm{s}$. Všetky administratívne príkazy musia niesť platný podpis ML-DSA-65 volebnej autority a dôverné podiely hlasov ostávajú chránené hybridnými šifrovanými obálkami (pomocou ML-KEM-768 a AES-256-GCM) nezávisle od vrstvy TLS. Postup generovania certifikátov uvádza nasledujúca podkapitola.
+
+% ============================================================================
+\section{Správa kryptografických kľúčov a certifikátov}
+\label{sec:kluce_certifikaty}
+
+Volebný systém rozdeľuje kryptografické identity do dvoch nezávislých vrstiev (Obrázok~\ref{fig:vrstvy_klucov}): \textbf{aplikačné kľúče protokolu} (podpisy volieb, šifrovanie podielov a oprávnenosť voličov) a \textbf{transportné certifikáty X.509} (autentifikácia HTTPS serverov v protokole TLS~1.3). Obidve vrstvy využívajú len postkvantové algoritmy.
+
+\subsection{Aplikačné kľúče protokolu a ich ochrana}
+
+Všetky aplikačné kľúče vznikajú pri príprave volieb funkciami v súboroch \texttt{src/setup.cpp} a \texttt{src/crypto.cpp} nad knižnicou \texttt{liboqs}~\cite{liboqs_repo}, pričom ako zdroj náhodnosti je globálne zaregistrovaný generátor \texttt{RAND\_bytes} z OpenSSL:
+\begin{itemize}
+    \item \textbf{Volebná autorita} získa administratívnu podpisovú dvojicu \textbf{ML-DSA-65} (verejný kľúč $1952\,\mathrm{B}$, tajný kľúč $4032\,\mathrm{B}$) na podpis manifestu \texttt{setup.json} a administratívnych príkazov.
+    \item \textbf{Tri sčítacie autority (\texttt{node\_0} až \texttt{node\_2})} získajú každá podpisovú dvojicu \textbf{ML-DSA-65} a zapuzdrovaciu dvojicu \textbf{ML-KEM-768} (verejný kľúč $1184\,\mathrm{B}$, tajný kľúč $2400\,\mathrm{B}$). Pri štarte si každý uzol automaticky overí zhodu oboch tajných kľúčov s podpísaným manifestom.
+    \item \textbf{Oprávnení voliči (\texttt{voter-001} až \texttt{voter-NNN})} získajú samostatnú podpisovú dvojicu \textbf{ML-DSA-65} na podpis odosielaného hlasu.
+\end{itemize}
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}
+        \node[pqbox, minimum width=3.5cm, minimum height=1.7cm] (a1)
+            {\textbf{Verejné kľúče}\\{\footnotesize \texttt{setup.json}}\\{\footnotesize (hex, podpísané)}};
+        \node[pqbox, minimum width=3.5cm, minimum height=1.7cm, right=0.75cm of a1] (a2)
+            {\textbf{Tajné kľúče}\\{\footnotesize \texttt{private/*.sk}}\\{\footnotesize (binárne, \texttt{0600})}};
+
+        \node[pqbox, minimum width=3.6cm, minimum height=1.7cm, right=1.8cm of a2] (t1)
+            {\textbf{Lokálna CA}\\{\footnotesize \texttt{ca.pem}, \texttt{-key.pem}}\\{\footnotesize ML-DSA-65, 3650 dní}};
+        \node[pqbox, minimum width=3.8cm, minimum height=1.7cm, right=2.3cm of t1] (t2)
+            {\textbf{TLS servery}\\{\footnotesize \texttt{server.pem}, \texttt{-key.pem}}\\{\footnotesize ML-DSA-65, 397 dní}};
+
+        \draw[pqarr] (t1.east) -- node[pqlbl, above=2pt] {podpisuje} (t2.west);
+
+        \draw[dashed, line width=0.6pt]
+            ($(a1.north west)+(-0.35,0.35)$) rectangle ($(a2.south east)+(0.35,-0.35)$);
+        \node[pqlbl, above=0.15cm] at ($(a1.north west)!0.5!(a2.north east)+(0,0.35)$)
+            {\textbf{Aplikačná vrstva} (\texttt{liboqs}: ML-DSA-65, ML-KEM-768)};
+
+        \draw[dashed, line width=0.6pt]
+            ($(t1.north west)+(-0.35,0.35)$) rectangle ($(t2.south east)+(0.35,-0.35)$);
+        \node[pqlbl, above=0.15cm] at ($(t1.north west)!0.5!(t2.north east)+(0,0.35)$)
+            {\textbf{Transportná vrstva TLS 1.3} (OpenSSL 4.1.1, PEM)};
+    \end{tikzpicture}%
+    }
+    \caption{Oddelenie aplikačných kľúčov protokolu a transportných TLS certifikátov v systéme PQKryvos.}
+    \label{fig:vrstvy_klucov}
+\end{figure}
+
+Verejné kľúče sú hexadecimálne zapísané v podpísanom manifeste \texttt{setup.json}, zatiaľ čo tajné kľúče ležia v priečinku \texttt{private/} v surovom binárnom formáte knižnice \texttt{liboqs}. V testovacom prototype nie sú na disku šifrované heslom, ale sú chránené maskou \texttt{umask(077)} a právami \texttt{0600} v Linuxe. V operačnej pamäti sa dočasné tajomstvá (RAII štruktúra \texttt{Secret}) aj tajné kľúče uzla v deštruktore \texttt{\textasciitilde Node()} okamžite prepisujú funkciou \texttt{OPENSSL\_cleanse}. V produkčnom nasadení by si každý účastník generoval kľúče lokálne (so šifrovaním heslom alebo v HSM) a volebnej autorite by v registračnej fáze odovzdal iba verejný kľúč.
+
+\subsection{Postkvantové TLS certifikáty X.509}
+
+Funkcia \texttt{crypto::generate\_dev\_certs} v súbore \texttt{src/crypto.cpp} vytvára lokálnu certifikačnú autoritu (CA) a serverový certifikát X.509~v3 cez natívne rozhranie OpenSSL EVP (\texttt{EVP\_PKEY\_Q\_keygen}) s algoritmom \textbf{ML-DSA-65}:
+\begin{itemize}
+    \item \textbf{Koreňová CA (\texttt{ca.pem}, \texttt{ca-key.pem}):} samopodpísaný certifikát s názvom \texttt{CN=PQVote Local Development CA}, platnosťou $3650$ dní a rozšíreniami \texttt{CA:TRUE}, \texttt{keyCertSign} a \texttt{cRLSign}.
+    \item \textbf{Certifikát servera (\texttt{server.pem}, \texttt{server-key.pem}):} certifikát podpísaný lokálnou CA s názvom \texttt{CN=localhost}, platnosťou $397$ dní, rozšíreniami \texttt{CA:FALSE}, \texttt{digitalSignature}, \texttt{serverAuth} a poľom \emph{Subject Alternative Name} (\texttt{DNS:localhost,IP:127.0.0.1}).
+\end{itemize}
+
+Súbory sa ukladajú vo formáte \textbf{PEM}, existujúce certifikáty sa neprepisujú a súkromným kľúčom sa v Linuxe nastavia práva \texttt{0600}. Prehľad všetkých kľúčov a certifikátov zhŕňa Tabuľka~\ref{tab:kluce}.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Prehľad kryptografických kľúčov, certifikátov, ich formátov a uloženia v systéme PQKryvos.}
+    \label{tab:kluce}
+    \begin{tabular}{@{}p{3.3cm}p{3.6cm}p{6.7cm}@{}}
+        \toprule
+        \textbf{Účastník / Účel} & \textbf{Algoritmus a formát} & \textbf{Umiestnenie súborov a ochrana} \\
+        \midrule
+        Volebná autorita\newline(podpis manifestu a správy) & ML-DSA-65\newline(binárny \texttt{liboqs} / hex) & Verejný v \texttt{setup.json} (\texttt{authority\_pk}), tajný v \texttt{private/authority.sk} (\texttt{0600}). \\
+        \addlinespace[2pt]
+        Sčítacie autority 0--2\newline(podpis a dešifrovanie) & ML-DSA-65 + ML-KEM-768\newline(binárny \texttt{liboqs} / hex) & Verejné v \texttt{setup.json} (\texttt{nodes}), tajné v \texttt{private/node\_<k>/\{sign,kem\}.sk} (\texttt{0600}). \\
+        \addlinespace[2pt]
+        Oprávnení voliči\newline(podpis hlasu) & ML-DSA-65\newline(binárny \texttt{liboqs} / hex) & Verejné v \texttt{setup.json} (\texttt{voters}), tajné v \texttt{private/voters/voter-NNN.sk} (\texttt{0600}). \\
+        \addlinespace[2pt]
+        Lokálna TLS CA\newline(overenie serverov) & ML-DSA-65, X.509~v3\newline(PEM, 3650 dní) & \texttt{tls/ca.pem} (verejný pre klientov) a \texttt{tls/ca-key.pem} (tajný, \texttt{0600}). \\
+        \addlinespace[2pt]
+        TLS servery autorít\newline(HTTPS na portoch 8540--42) & ML-DSA-65, X.509~v3\newline(PEM, 397 dní, SAN) & \texttt{tls/server.pem} a \texttt{tls/server-key.pem} (tajný, \texttt{0600}, bez hesla pre lokálny štart). \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% \subsection{Automatické verzus manuálne generovanie}
+% \textbf{Automatický režim:} V interaktívnom menu aj v režime \texttt{--demo} program vygeneruje aplikačné kľúče (\texttt{setup::prepare\_election}) aj TLS certifikáty (\texttt{crypto::generate\_dev\_certs}) jedným krokom, pričom testovacie demo po skončení všetky dočasné súbory automaticky zmaže.
+%
+% \textbf{Manuálne generovanie:} Prípravu aplikačných kľúčov a TLS certifikátov možno oddeliť prepínačmi \texttt{--setup} a \texttt{--certs}, prípadne vytvoriť certifikáty priamo nástrojom OpenSSL (verzia 3.5 a novšia, vrátane použitej verzie 4.1.1):
+% \begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+% openssl genpkey -algorithm ML-DSA-65 -out ca-key.pem
+% openssl req -new -x509 -key ca-key.pem -out ca.pem -days 3650 \
+%   -subj "/CN=PQVote Local Development CA" \
+%   -addext "basicConstraints=critical,CA:TRUE" \
+%   -addext "keyUsage=critical,keyCertSign,cRLSign"
+% openssl genpkey -algorithm ML-DSA-65 -out server-key.pem
+% openssl req -new -key server-key.pem -out server.csr \
+%   -subj "/CN=localhost" \
+%   -addext "basicConstraints=critical,CA:FALSE" \
+%   -addext "keyUsage=critical,digitalSignature" \
+%   -addext "extendedKeyUsage=serverAuth" \
+%   -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+% openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem \
+%   -CAcreateserial -out server.pem -days 397 -copy_extensions copy
+% chmod 600 ca-key.pem server-key.pem
+% \end{lstlisting}
+
+\FloatBarrier
+
+% ============================================================================
+\section{Softvérová implementácia systému PQKryvos}
+\label{sec:implementacia}
+
+Aplikácia oddeľuje matematické jadro protokolu od sieťovej vrstvy a používateľského rozhrania. Prehľad modulov v priečinku \texttt{src/} a knižníc v \texttt{libs/} uvádza Tabuľka~\ref{tab:moduly}. Kompletnú stromovú štruktúru repozitára zachytáva Príloha~B a podrobný postup prekladu aj ukážku priebehu volieb uvádza Príloha~A.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \caption{Prehľad modulov aplikácie PQKryvos a použitých knižníc.}
+    \label{tab:moduly}
+    \begin{tabular}{@{}p{4.8cm}p{8.8cm}@{}}
+        \toprule
+        \textbf{Súbor / Knižnica} & \textbf{Úloha v systéme} \\
+        \midrule
+        \texttt{main.cpp} & Jednotný vstupný bod, interaktívne slovenské menu (server, nástenka, klient) a spracovanie prepínačov príkazového riadka. \\
+        \addlinespace[2pt]
+        \texttt{setup.\{h,cpp\}} & Generovanie kľúčov, parametrov BDLOP, kompilácia 5 obvodov pre zvolený počet kandidátov $M$ a podpísanie manifestu \texttt{setup.json}. \\
+        \addlinespace[2pt]
+        \texttt{board.\{h,cpp\}},\newline\texttt{server.\{h,cpp\}} & Logika verejnej nástenky (bezpečné prijímanie hlasov bez duplicít, námietky, zapečatenie) a HTTPS server sčítacích autorít. \\
+        \addlinespace[2pt]
+        \texttt{client.\{h,cpp\}} & Klientske operácie voliča, koordinácia uzavretia volieb a nezávislé overovanie výsledku a potvrdení. \\
+        \addlinespace[2pt]
+        \texttt{pqkryvos.\{h,cpp\}} & Jadro protokolu: tvorba a overovanie hlasov, námietok, výsledku a kontrola integrity súborov obvodov. \\
+        \addlinespace[2pt]
+        \texttt{crypto.\{h,cpp\}},\newline\texttt{bdlop.\{h,cpp\}},\newline\texttt{mlkem\_relation.\{h,cpp\}} & Kryptografické obaly (\texttt{liboqs}, OpenSSL), polynómová aritmetika BDLOP a dešifrovacia relácia K-PKE. \\
+        \addlinespace[2pt]
+        \texttt{runtime\_bundle.\{h,cpp\}} & Dekompresia vnorených nástrojov (\texttt{pqvote-proof}, \texttt{circom}) a obvodov do pamäte v Linuxe (\texttt{memfd\_create}, \texttt{/dev/shm}) alebo do \texttt{\%TEMP\%} vo Windowse. \\
+        \midrule
+        \texttt{liboqs}, OpenSSL,\newline ZSTD & Postkvantové algoritmy ML-KEM-768 a ML-DSA-65~\cite{liboqs_repo}, symetrická kryptografia a TLS~1.3~\cite{openssl_docs}, kompresia záznamov~\cite{rfc8878}. \\
+        \addlinespace[2pt]
+        \texttt{cpp-httplib},\newline\texttt{nlohmann/json} & Hlavičkové knižnice pre HTTPS prenos~\cite{cpp_httplib} a serializáciu správ JSON. \\
+        \addlinespace[2pt]
+        \texttt{libiop} + OpenMP,\newline Circom, \texttt{simdjson},\newline\texttt{libsodium} & Prevzatá knižnica dôkazov Ligero nad poľom Goldilocks, kompilátor obvodov R1CS~\cite{circom_docs}, rýchle načítanie obmedzení a BLAKE2b-512. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Prenositeľnosť bez inštalácie závislostí na cieľovom počítači zabezpečuje modul \texttt{runtime\_bundle.cpp}, v ktorom sú dôkazový program \texttt{pqvote-proof}, kompilátor \texttt{circom} aj obvody \texttt{.circom} skomprimované algoritmom Zstandard a vnorené priamo v spustiteľnom súbore:
+\begin{itemize}
+    \item \textbf{V systéme Linux} sa binárky dekomprimujú do anonymnej pamäte jadra (\texttt{memfd\_create}), zapečatia proti zápisu (\texttt{F\_SEAL\_WRITE}) a spúšťajú cez \texttt{posix\_spawn}. Obvody Circom sa počas prípravy volieb rozbaľujú do pamäťového adresára \texttt{/dev/shm}.
+    \item \textbf{V systéme Windows} sa vnorené spustiteľné súbory (\texttt{pqvote-proof.exe}, \texttt{circom.exe}), sprievodné knižnice DLL a dočasné obvody automaticky rozbalia do izolovaného priečinka v \texttt{\%TEMP\%} a spúšťajú cez Win32 API (\texttt{CreateProcess} s príznakom \texttt{CREATE\_NO\_WINDOW}). Po ukončení behu ich deštruktory RAII automaticky vymažú.
+\end{itemize}
+Na oboch platformách trieda \texttt{Protocol} pri štarte aj pred každou dôkazovou operáciou kontroluje odtlačky SHA-512 manifestu, dôkazového modulu a príslušných obvodov, čím bráni ich podvrhnutiu počas behu.
+
+% \subsection{Kľúčové optimalizácie výkonu a spoľahlivosti}
+% (Zakomentovane -- mozno doplnit neskor: rychla 128-bitova aritmetika Goldilocks,
+% zoskupena transformacia FFT v Circome, nativny vypocet vnutornych premennych
+% witness a bezpecne ukladanie stavu.)
