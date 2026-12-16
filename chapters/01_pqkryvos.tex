@@ -298,7 +298,7 @@ Stručné porovnanie úlohy všetkých troch prvkov z pohľadu autorít zhŕňa 
 \section{Zabezpečenie sieťovej komunikácie}
 \label{sec:siet}
 
-Všetky sieťové prenosy medzi klientom, verejnou nástenkou a sčítacími autoritami prebiehajú nad protokolom \textbf{HTTPS} s postkvantovou konfiguráciou \textbf{TLS~1.3}~\cite{rfc8446}. Prenos správ zabezpečuje knižnica \texttt{cpp-httplib}~\cite{cpp_httplib} prepojená s rozhraním OpenSSL~4.1.1 (minimálna potrebná verzia 3.5)~\cite{openssl_docs}.
+Všetky sieťové prenosy medzi klientom, verejnou nástenkou a sčítacími autoritami prebiehajú nad protokolom \textbf{HTTPS} s postkvantovou konfiguráciou \textbf{TLS~1.3}~\cite{rfc8446}. Prenos správ zabezpečuje náš vlastný multiplatformový modul \texttt{src/https.\{h,cpp\}} postavený priamo nad dynamicky linkovanou knižnicou OpenSSL (minimálna potrebná verzia 3.5; v testovanom prostredí 3.5.5 a 4.1.1)~\cite{openssl_docs} a rozhraním BSD/POSIX socketov (Linux) alebo Winsock2 (Windows).
 
 Funkcia \texttt{configure\_post\_quantum\_tls} v súbore \texttt{src/crypto.cpp} nastavuje zhodnú konfiguráciu na serveri aj u klienta:
 \begin{itemize}
@@ -307,7 +307,7 @@ Funkcia \texttt{configure\_post\_quantum\_tls} v súbore \texttt{src/crypto.cpp}
     \item autentifikácia servera vyžaduje certifikát podpísaný algoritmom \textbf{ML-DSA-65} (\texttt{mldsa65}).
 \end{itemize}
 
-Klient pri každom spojení overuje certifikát servera voči dôveryhodnej lokálnej certifikačnej autorite (\texttt{ca.pem}) aj zhodu názvu hostiteľa (\texttt{localhost}). Keďže dôkazy Ligero majú veľkosť niekoľkých megabajtov, komunikácia povoľuje prenos správ do limitu $512\,\mathrm{MiB}$, používa kompresiu prenosu a časový limit $600\,\mathrm{s}$. Všetky administratívne príkazy musia niesť platný podpis ML-DSA-65 volebnej autority a dôverné podiely hlasov ostávajú chránené hybridnými šifrovanými obálkami (pomocou ML-KEM-768 a AES-256-GCM) nezávisle od vrstvy TLS. Postup generovania certifikátov uvádza nasledujúca podkapitola.
+Klient pri každom spojení overuje certifikát servera voči dôveryhodnej lokálnej certifikačnej autorite (\texttt{ca.pem}) aj zhodu názvu hostiteľa (\texttt{localhost}). Keďže dôkazy Ligero majú veľkosť niekoľkých megabajtov, komunikácia povoľuje prenos správ do limitu $512\,\mathrm{MiB}$, prenáša transcripty v kompaktnom binárnom formáte verzie~2 (kódovanom v Base64 priamo v správach JSON) a používa I/O časový limit $600\,\mathrm{s}$ (pripojenie $10\,\mathrm{s}$). Všetky administratívne príkazy musia niesť platný podpis ML-DSA-65 volebnej autority a dôverné podiely hlasov ostávajú chránené hybridnými šifrovanými obálkami (pomocou ML-KEM-768 a AES-256-GCM) nezávisle od vrstvy TLS. Postup generovania certifikátov uvádza nasledujúca podkapitola.
 
 % ============================================================================
 \section{Správa kryptografických kľúčov a certifikátov}
@@ -317,7 +317,7 @@ Volebný systém rozdeľuje kryptografické identity do dvoch nezávislých vrst
 
 \subsection{Aplikačné kľúče protokolu a ich ochrana}
 
-Všetky aplikačné kľúče vznikajú pri príprave volieb funkciami v súboroch \texttt{src/setup.cpp} a \texttt{src/crypto.cpp} nad knižnicou \texttt{liboqs}~\cite{liboqs_repo}, pričom ako zdroj náhodnosti je globálne zaregistrovaný generátor \texttt{RAND\_bytes} z OpenSSL:
+Všetky aplikačné kľúče vznikajú pri príprave volieb funkciami v súboroch \texttt{src/setup.cpp} a \texttt{src/crypto.cpp} priamo nad natívnym rozhraním EVP knižnice OpenSSL~$\ge 3.5$~\cite{openssl_docs}, pričom ako kryptograficky bezpečný zdroj náhodnosti slúži generátor \texttt{RAND\_bytes}:
 \begin{itemize}
     \item \textbf{Volebná autorita} získa administratívnu podpisovú dvojicu \textbf{ML-DSA-65} (verejný kľúč $1952\,\mathrm{B}$, tajný kľúč $4032\,\mathrm{B}$) na podpis manifestu \texttt{setup.json} a administratívnych príkazov.
     \item \textbf{Tri sčítacie autority (\texttt{node\_0} až \texttt{node\_2})} získajú každá podpisovú dvojicu \textbf{ML-DSA-65} a zapuzdrovaciu dvojicu \textbf{ML-KEM-768} (verejný kľúč $1184\,\mathrm{B}$, tajný kľúč $2400\,\mathrm{B}$). Pri štarte si každý uzol automaticky overí zhodu oboch tajných kľúčov s podpísaným manifestom.
@@ -343,19 +343,19 @@ Všetky aplikačné kľúče vznikajú pri príprave volieb funkciami v súboroc
         \draw[dashed, line width=0.6pt]
             ($(a1.north west)+(-0.35,0.35)$) rectangle ($(a2.south east)+(0.35,-0.35)$);
         \node[pqlbl, above=0.15cm] at ($(a1.north west)!0.5!(a2.north east)+(0,0.35)$)
-            {\textbf{Aplikačná vrstva} (\texttt{liboqs}: ML-DSA-65, ML-KEM-768)};
+            {\textbf{Aplikačná vrstva} (OpenSSL EVP: ML-DSA-65, ML-KEM-768)};
 
         \draw[dashed, line width=0.6pt]
             ($(t1.north west)+(-0.35,0.35)$) rectangle ($(t2.south east)+(0.35,-0.35)$);
         \node[pqlbl, above=0.15cm] at ($(t1.north west)!0.5!(t2.north east)+(0,0.35)$)
-            {\textbf{Transportná vrstva TLS 1.3} (OpenSSL 4.1.1, PEM)};
+            {\textbf{Transportná vrstva TLS 1.3} (OpenSSL $\ge 3.5$, PEM)};
     \end{tikzpicture}%
     }
     \caption{Oddelenie aplikačných kľúčov protokolu a transportných TLS certifikátov v systéme PQKryvos.}
     \label{fig:vrstvy_klucov}
 \end{figure}
 
-Verejné kľúče sú hexadecimálne zapísané v podpísanom manifeste \texttt{setup.json}, zatiaľ čo tajné kľúče ležia v priečinku \texttt{private/} v surovom binárnom formáte knižnice \texttt{liboqs}. V testovacom prototype nie sú na disku šifrované heslom, ale sú chránené maskou \texttt{umask(077)} a právami \texttt{0600} v Linuxe. V operačnej pamäti sa dočasné tajomstvá (RAII štruktúra \texttt{Secret}) aj tajné kľúče uzla v deštruktore \texttt{\textasciitilde Node()} okamžite prepisujú funkciou \texttt{OPENSSL\_cleanse}. V produkčnom nasadení by si každý účastník generoval kľúče lokálne (so šifrovaním heslom alebo v HSM) a volebnej autorite by v registračnej fáze odovzdal iba verejný kľúč.
+Verejné kľúče sú hexadecimálne zapísané v podpísanom manifeste \texttt{setup.json}, zatiaľ čo tajné kľúče ležia v priečinku \texttt{private/} v surovom binárnom formáte štandardov FIPS~203 a FIPS~204 (\texttt{EVP\_PKEY} raw bytes). V testovacom prototype nie sú na disku šifrované heslom, ale sú chránené maskou \texttt{umask(077)} a právami \texttt{0600} v Linuxe. V operačnej pamäti sa dočasné tajomstvá (RAII štruktúra \texttt{Secret}) aj tajné kľúče uzla v deštruktore \texttt{\textasciitilde Node()} okamžite prepisujú funkciou \texttt{OPENSSL\_cleanse}. V produkčnom nasadení by si každý účastník generoval kľúče lokálne (so šifrovaním heslom alebo v HSM) a volebnej autorite by v registračnej fáze odovzdal iba verejný kľúč.
 
 \subsection{Postkvantové TLS certifikáty X.509}
 
@@ -376,11 +376,11 @@ Súbory sa ukladajú vo formáte \textbf{PEM}, existujúce certifikáty sa nepre
         \toprule
         \textbf{Účastník / Účel} & \textbf{Algoritmus a formát} & \textbf{Umiestnenie súborov a ochrana} \\
         \midrule
-        Volebná autorita\newline(podpis manifestu a správy) & ML-DSA-65\newline(binárny \texttt{liboqs} / hex) & Verejný v \texttt{setup.json} (\texttt{authority\_pk}), tajný v \texttt{private/authority.sk} (\texttt{0600}). \\
+        Volebná autorita\newline(podpis manifestu a správy) & ML-DSA-65\newline(surový binárny FIPS~204 / hex) & Verejný v \texttt{setup.json} (\texttt{authority\_pk}), tajný v \texttt{private/authority.sk} (\texttt{0600}). \\
         \addlinespace[2pt]
-        Sčítacie autority 0--2\newline(podpis a dešifrovanie) & ML-DSA-65 + ML-KEM-768\newline(binárny \texttt{liboqs} / hex) & Verejné v \texttt{setup.json} (\texttt{nodes}), tajné v \texttt{private/node\_<k>/\{sign,kem\}.sk} (\texttt{0600}). \\
+        Sčítacie autority 0--2\newline(podpis a dešifrovanie) & ML-DSA-65 + ML-KEM-768\newline(surový binárny FIPS~203/204 / hex) & Verejné v \texttt{setup.json} (\texttt{nodes}), tajné v \texttt{private/node\_<k>/\{sign,kem\}.sk} (\texttt{0600}). \\
         \addlinespace[2pt]
-        Oprávnení voliči\newline(podpis hlasu) & ML-DSA-65\newline(binárny \texttt{liboqs} / hex) & Verejné v \texttt{setup.json} (\texttt{voters}), tajné v \texttt{private/voters/voter-NNN.sk} (\texttt{0600}). \\
+        Oprávnení voliči\newline(podpis hlasu) & ML-DSA-65\newline(surový binárny FIPS~204 / hex) & Verejné v \texttt{setup.json} (\texttt{voters}), tajné v \texttt{private/voters/voter-NNN.sk} (\texttt{0600}). \\
         \addlinespace[2pt]
         Lokálna TLS CA\newline(overenie serverov) & ML-DSA-65, X.509~v3\newline(PEM, 3650 dní) & \texttt{tls/ca.pem} (verejný pre klientov) a \texttt{tls/ca-key.pem} (tajný, \texttt{0600}). \\
         \addlinespace[2pt]
@@ -438,25 +438,27 @@ Aplikácia oddeľuje matematické jadro protokolu od sieťovej vrstvy a použív
         \addlinespace[2pt]
         \texttt{pqkryvos.\{h,cpp\}} & Jadro protokolu: tvorba a overovanie hlasov, námietok, výsledku a kontrola integrity súborov obvodov. \\
         \addlinespace[2pt]
-        \texttt{crypto.\{h,cpp\}},\newline\texttt{bdlop.\{h,cpp\}},\newline\texttt{mlkem\_relation.\{h,cpp\}} & Kryptografické obaly (\texttt{liboqs}, OpenSSL), polynómová aritmetika BDLOP a dešifrovacia relácia K-PKE. \\
+        \texttt{crypto.\{h,cpp\}},\newline\texttt{bdlop.\{h,cpp\}},\newline\texttt{mlkem\_relation.\{h,cpp\}} & Kryptografické obaly nad OpenSSL EVP (vrátane deterministickej enkapsulácie cez \texttt{OSSL\_KEM\_PARAM\_IKME}), polynómová aritmetika BDLOP a dešifrovacia relácia K-PKE. \\
         \addlinespace[2pt]
-        \texttt{runtime\_bundle.\{h,cpp\}} & Dekompresia vnorených nástrojov (\texttt{pqvote-proof}, \texttt{circom}) a obvodov do pamäte v Linuxe (\texttt{memfd\_create}, \texttt{/dev/shm}) alebo do \texttt{\%TEMP\%} vo Windowse. \\
+        \texttt{https.\{h,cpp\}} & Vlastný multiplatformový HTTP/1.1 klient a viacvláknový HTTPS server (POSIX sockety / Winsock2) nad postkvantovým OpenSSL TLS~1.3. \\
+        \addlinespace[2pt]
+        \texttt{proof\_engine.\{h,cpp\}} & Integrované dokazovacie jadro v pamäti procesu: natívne riešenie obmedzení R1CS (\texttt{.r1cs}, \texttt{.sym}), dávkový paralelný OpenMP overovateľ a binárne transcripty v2. \\
         \midrule
-        \texttt{liboqs}, OpenSSL,\newline ZSTD & Postkvantové algoritmy ML-KEM-768 a ML-DSA-65~\cite{liboqs_repo}, symetrická kryptografia a TLS~1.3~\cite{openssl_docs}, kompresia záznamov~\cite{rfc8878}. \\
+        \texttt{cmake/}\newline\texttt{embed\_circuits.cmake},\newline\texttt{circom} & Pri preklade priamo vnorené textové šablóny obvodov \texttt{.circom}; externý kompilátor \texttt{circom}~\cite{circom_docs} spúšťaný počas prípravy volieb (\texttt{--setup}). \\
         \addlinespace[2pt]
-        \texttt{cpp-httplib},\newline\texttt{nlohmann/json} & Hlavičkové knižnice pre HTTPS prenos~\cite{cpp_httplib} a serializáciu správ JSON. \\
+        \texttt{OpenSSL >= 3.5} (dynamicky),\newline\texttt{OpenMP}, \texttt{nlohmann/json} & Jediná externá kryptografická knižnica (ML-KEM-768, ML-DSA-65, AES-256-GCM, HKDF, SHA-512, BLAKE2b, \texttt{RAND\_bytes} a TLS~1.3)~\cite{openssl_docs}, paralelizácia a serializácia JSON. \\
         \addlinespace[2pt]
-        \texttt{libiop} + OpenMP,\newline Circom, \texttt{simdjson},\newline\texttt{libsodium} & Prevzatá knižnica dôkazov Ligero nad poľom Goldilocks, kompilátor obvodov R1CS~\cite{circom_docs}, rýchle načítanie obmedzení a BLAKE2b-512. \\
+        \texttt{libs/libiop/} & Zredukovaná podmnožina pôvodnej knižnice \texttt{libiop}/\texttt{libff}/\texttt{libfqfft} pre dôkazy Ligero nad Goldilocks (dvojlimbová Montgomery aritmetika, bez závislostí GMP, \texttt{libsodium} a Boost). \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-Prenositeľnosť bez inštalácie závislostí na cieľovom počítači zabezpečuje modul \texttt{runtime\_bundle.cpp}, v ktorom sú dôkazový program \texttt{pqvote-proof}, kompilátor \texttt{circom} aj obvody \texttt{.circom} skomprimované algoritmom Zstandard a vnorené priamo v spustiteľnom súbore:
+Prenositeľnosť a integritu bez závislostí na tretích kryptografických knižniciach zabezpečujú priamo mechanizmy v zdrojových kódoch:
 \begin{itemize}
-    \item \textbf{V systéme Linux} sa binárky dekomprimujú do anonymnej pamäte jadra (\texttt{memfd\_create}), zapečatia proti zápisu (\texttt{F\_SEAL\_WRITE}) a spúšťajú cez \texttt{posix\_spawn}. Obvody Circom sa počas prípravy volieb rozbaľujú do pamäťového adresára \texttt{/dev/shm}.
-    \item \textbf{V systéme Windows} sa vnorené spustiteľné súbory (\texttt{pqvote-proof.exe}, \texttt{circom.exe}), sprievodné knižnice DLL a dočasné obvody automaticky rozbalia do izolovaného priečinka v \texttt{\%TEMP\%} a spúšťajú cez Win32 API (\texttt{CreateProcess} s príznakom \texttt{CREATE\_NO\_WINDOW}). Po ukončení behu ich deštruktory RAII automaticky vymažú.
+    \item \textbf{Vnorené obvody bez externých dátových balíkov} sú pri preklade zakompilované skriptom \texttt{cmake/embed\_circuits.cmake} ako statické reťazce do hlavičky \texttt{generated\_circuits.h}. Pri príprave volieb sa šablóny \texttt{.circom} zapíšu do pracovného adresára volieb a externý kompilátor \texttt{circom} ich preloží do binárnych súborov \texttt{.r1cs}, \texttt{.log} a \texttt{.sym}.
+    \item \textbf{Dôkazové jadro v rovnakom procese} (\texttt{proof::Engine}) priamo v pamäti dopĺňa hodnoty vodičov a počíta alebo dávkovo overuje dôkazy Ligero bez spúšťania samostatného pomocného procesu či zapisovania dočasných JSON obmedzení.
+    \item \textbf{Integrita artefaktov volieb:} Trieda \texttt{Protocol} pri príprave aj pred každou dôkazovou operáciou overuje odtlačky SHA-512 podpísaného manifestu \texttt{setup.json}, súboru \texttt{bdlop.json} a príslušných súborov obvodov (\texttt{.r1cs}, \texttt{.log}, \texttt{.sym}), čím bráni ich podvrhnutiu počas behu.
 \end{itemize}
-Na oboch platformách trieda \texttt{Protocol} pri štarte aj pred každou dôkazovou operáciou kontroluje odtlačky SHA-512 manifestu, dôkazového modulu a príslušných obvodov, čím bráni ich podvrhnutiu počas behu.
 
 % \subsection{Kľúčové optimalizácie výkonu a spoľahlivosti}
 % (Zakomentovane -- mozno doplnit neskor: rychla 128-bitova aritmetika Goldilocks,

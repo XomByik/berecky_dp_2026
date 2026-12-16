@@ -58,8 +58,7 @@ Komunikácia medzi klientom a uzlami prebieha cez \acrfull{https} s vynúteným
 protokolom \acrfull{tls}~1.3~\cite{rfc8446}. Pri lokálnom prenose sa vyžaduje
 postkvantová výmena kľúčov \acrfull{ml-kem}-768 a overenie servera podpisom
 \acrfull{ml-dsa}-65, pričom klient kontroluje certifikát aj názov servera.
-Keďže kryptografické dôkazy zaberajú niekoľko megabajtov, sieťové správy aj
-stavové súbory sa komprimujú algoritmom \acrfull{zstd}~\cite{rfc8878}.
+Keďže kryptografické dôkazy Ligero obsahujú tisíce prvkov poľa a hašov, aplikácia prenáša a ukladá dôkazové transcripty v kompaktnom binárnom formáte verzie~2 (kódovanom v Base64) priamo v správach \acrshort{json} a stav verejnej nástenky zapisuje atomicky do súboru \texttt{protocol-state.json}.
 Architektúru systému a tok údajov zobrazuje Obrázok~\ref{fig:arch_flow}.
 
 \begin{figure}[H]

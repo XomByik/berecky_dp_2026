@@ -14,15 +14,9 @@ udržiavať a rozširovať nezávisle od seba.
 Jazyk C++20 sme zvolili pre priamu prácu s pamäťou a výkon pri polynómových
 operáciách. Pevné polia (\texttt{std::array}) sa priamo hodia pre polynómy
 dĺžky $486$ a $256$ a princíp RAII zabezpečuje automatické uvoľňovanie dočasných
-pracovných adresárov. Po preklade sú potrebné knižnice staticky prilinkované a
-pomocné nástroje na kompiláciu obvodov a tvorbu dôkazov sú vnorené do výslednej
-binárky, odkiaľ sa za behu rozbaľujú do operačnej pamäte.
+pracovných adresárov. Po preklade sa výsledná aplikácia dynamicky linkuje s jedinou externou kryptografickou knižnicou \textbf{OpenSSL~$\ge 3.5$}, zatiaľ čo dôkazové jadro Ligero a vlastný klient/server HTTPS sú skompilované priamo v procese a textové šablóny obvodov Circom sú uložené v zdrojovom kóde.
 
-Zostavenie projektu vyžaduje kombináciu systémových vývojových balíkov, knižníc
-uložených priamo v repozitári a závislostí sťahovaných počas konfigurácie CMake.
-Na preklad v Linuxe sa používa prekladač GCC~14 (vyžadovaný knižnicou
-\texttt{libiop}), CMake, \texttt{make}, \texttt{git} a \texttt{pkg-config}.
-Úlohu a pôvod použitých knižníc a nástrojov sumarizuje Tabuľka~\ref{tab:tech_stack}.
+Zostavenie projektu vyžaduje kompilátor podporujúci C++20 s OpenMP (GCC~14+), CMake, \texttt{make} (prípadne Ninja vo Windowse) a hlavičky knižnice OpenSSL~$\ge 3.5$. Úlohu a pôvod použitých knižníc a nástrojov sumarizuje Tabuľka~\ref{tab:tech_stack}.
 
 \begin{table}[H]
 \centering
@@ -32,46 +26,40 @@ Na preklad v Linuxe sa používa prekladač GCC~14 (vyžadovaný knižnicou
 \toprule
 \textbf{Knižnica / Nástroj} & \textbf{Pôvod} & \textbf{Úloha v systéme} \\
 \midrule
-\texttt{liboqs}~\cite{liboqs_repo} & CMake (automaticky) & Postkvantové algoritmy \acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65 v minimálnom profile \\
-OpenSSL~4.1~\cite{openssl_docs} & Systém / staticky & \acrshort{aes}-256-\acrshort{gcm}, \acrshort{hkdf}-SHA-256, \acrshort{sha}-512, \texttt{RAND\_bytes} a \acrshort{tls}~1.3 \\
-\acrshort{zstd}~\cite{rfc8878} & Systém / CMake & Bezstratová kompresia záznamov \acrshort{json} a stavových súborov (\texttt{.json.zst}) \\
-\texttt{cpp-httplib}~\cite{cpp_httplib} & \texttt{libs/headers/} & Hlavičková knižnica na komunikáciu cez \acrshort{https} \\
+OpenSSL~$\ge 3.5$~\cite{openssl_docs} & Systém (dynamicky) & Natívne \acrshort{ml-kem}-768, \acrshort{ml-dsa}-65, \acrshort{aes}-256-\acrshort{gcm}, \acrshort{hkdf}, \acrshort{sha}-512, BLAKE2b, \texttt{RAND\_bytes} a \acrshort{tls}~1.3 \\
+\texttt{https.\{h,cpp\}} & \texttt{src/} & Vlastný HTTP/1.1 klient a viacvláknový server cez POSIX sockety / Winsock2 a OpenSSL \acrshort{tls}~1.3 \\
 \texttt{nlohmann/json} & \texttt{libs/headers/} & Kanonická serializácia a práca so záznamami \acrshort{json} \\
-Circom~2.2.3~\cite{circom_docs} & Systémový nástroj & Kompilácia obvodov do sústavy rovníc \acrshort{r1cs} \\
-\texttt{libiop} + \acrfull{openmp} & \texttt{libs/pqkryvos/} & Prevzatá implementácia dôkazov Ligero nad poľom Goldilocks \\
-\acrfull{gmp} & Systémový balík & Podporná viacpresná aritmetika vyžadovaná knižnicou \texttt{libff}/\texttt{libiop} \\
-\texttt{libsodium} & Systémový balík & Hašovacia funkcia BLAKE2b-512 v merkleovských stromoch Ligero \\
-\texttt{simdjson} & Systémový balík & Rýchle načítanie veľkých súborov obmedzení \acrshort{r1cs} \\
-\texttt{Boost} & Systémový balík & Spracovanie parametrov príkazového riadku v dokazovacom nástroji \\
+Circom~2.2.3~\cite{circom_docs} & Systémový nástroj & Kompilácia obvodov do binárnej sústavy rovníc \acrshort{r1cs} počas \texttt{--setup} \\
+\texttt{libiop} + \acrfull{openmp} & \texttt{libs/libiop/} & Zjednodušená implementácia dôkazov Ligero nad poľom Goldilocks bez \acrshort{gmp}, \texttt{libsodium} a Boost \\
+\texttt{proof\_engine.\{h,cpp\}} & \texttt{src/} & Natívny riešiteľ vodičov \acrshort{r1cs} v pamäti, dávkový overovateľ a binárny formát transcriptu v2 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Štruktúra a kompilácia projektu}
 
-Repozitár projektu je rozdelený do troch vrcholových priečinkov:
+Repozitár projektu je rozdelený do troch hlavných priečinkov:
 
 \begin{itemize}
     \item \texttt{src/} obsahuje celé C++20 jadro, rozhrania a jednotný vstupný
     bod v súboroch \texttt{main.cpp}, \texttt{board.\{h,cpp\}},
     \texttt{client.\{h,cpp\}}, \texttt{server.\{h,cpp\}},
-    \texttt{setup.\{h,cpp\}}, \texttt{pqkryvos.\{h,cpp\}},
+    \texttt{setup.\{h,cpp\}}, \texttt{https.\{h,cpp\}},
+    \texttt{proof\_engine.\{h,cpp\}}, \texttt{pqkryvos.\{h,cpp\}},
     \texttt{crypto.\{h,cpp\}}, \texttt{bdlop.\{h,cpp\}},
-    \texttt{mlkem\_relation.\{h,cpp\}} a \texttt{runtime\_bundle.\{h,cpp\}},
-    \item \texttt{libs/} združuje závislosti, obvody Circom v
-    \texttt{libs/circuits/}, dokazovací nástroj v \texttt{libs/proof/},
-    hlavičkové knižnice v \texttt{libs/headers/} a prevzatú knižnicu Ligero v
-    \texttt{libs/pqkryvos/},
-    \item \texttt{docs/} obsahuje prevádzkovú a protokolovú dokumentáciu
-    (\texttt{USAGE.md}, \texttt{PQKRYVOS.md}) a vektorovú schému architektúry
-    (\texttt{architecture.svg}).
+    \texttt{mlkem\_relation.\{h,cpp\}} a \texttt{win\_vsnprintf.c},
+    \item \texttt{libs/} združuje šablóny obvodov Circom a \texttt{circomlib} v
+    \texttt{libs/circuits/}, hlavičkovú knižnicu \texttt{json.hpp} v
+    \texttt{libs/headers/} a zjednodušenú knižnicu Ligero v
+    \texttt{libs/libiop/},
+    \item \texttt{cmake/} obsahuje pomocný skript \texttt{embed\_circuits.cmake}
+    na vloženie obvodov \texttt{.circom} a súbory manifestu kódovania UTF-8 pre Windows.
 \end{itemize}
 
 Kompletnú stromovú štruktúru uvádza Príloha~\ref{app:structure}. Zostavenie
 projektu riadi súbor \texttt{Makefile} a konfigurácia \texttt{CMakeLists.txt}.
-Príkazom \texttt{make JOBS=4} sa preloží celý systém, dočasné pracovné súbory v
-priečinku \texttt{build/} sa po dokončení automaticky vyčistia a ostane iba
-samostatná binárka \texttt{build/pqkryvos}.
+Príkazom \texttt{make JOBS=4} sa preloží celý systém do dynamicky linkovaného
+spustiteľného súboru \texttt{build/pqkryvos} (približne $1{,}2\,\mathrm{MiB}$).
 
 \section{Aritmetika poľa Goldilocks a záväzkov BDLOP}\label{sec:impl_bdlop}
 
@@ -115,13 +103,13 @@ každú operáciu v $\mathbb{F}_q$ cez knižnicu \acrshort{gmp} určenú pre č�
 ľubovoľnej veľkosti. Hoci každý prvok nášho poľa má najviac $64$ bitov,
 všeobecná aritmetika pridávala pri miliónoch operácií vysokú réžiu.
 
-V priečinku \texttt{libs/proof/} sme v súboroch \texttt{fast\_goldilocks.hpp}
-a \texttt{fast\_goldilocks.cpp} vytvorili špecializovanú triedu
-\texttt{libff::goldilocks\_Fp}. Aby bola kompatibilná s knižnicou
-\texttt{libff}, zachováva jej dvojlimbovú Montgomeryho reprezentáciu s nulovým
-horným slovom, no 128-bitový súčin redukuje priamo v registroch procesora
-dvoma krokmi bez volaní \acrshort{gmp} (Algoritmus~\ref{alg:goldilocks_reduce}
-a Výpis~\ref{lst:fast_goldilocks}).
+V súboroch \texttt{libs/libiop/libff/algebra/fields/goldilocks\_field.hpp}
+a \texttt{goldilocks\_field.cpp} sme optimalizovali triedu
+\texttt{libff::goldilocks\_Fp}. Aby zostala plne kompatibilná s formátom
+dôkazov Ligero autorov PQKryvos, zachováva presnú dvojlimbovú Montgomeryho
+reprezentáciu s nulovým horným slovom, no 128-bitový súčin redukuje priamo v
+registroch procesora dvoma krokmi bez volaní \acrshort{gmp}
+(Algoritmus~\ref{alg:goldilocks_reduce} a Výpis~\ref{lst:fast_goldilocks}).
 
 \begin{algorithm}[H]
     \caption{Rýchla redukcia 128-bitového súčinu v poli Goldilocks}\label{alg:goldilocks_reduce}
@@ -142,7 +130,7 @@ a Výpis~\ref{lst:fast_goldilocks}).
     \Return $R$\;
 \end{algorithm}
 
-\codecaption{Implementácia 128-bitovej redukcie v \texttt{fast\_goldilocks.cpp}}\label{lst:fast_goldilocks}
+\codecaption{Implementácia 128-bitovej redukcie v \texttt{goldilocks\_field.hpp}}\label{lst:fast_goldilocks}
 \begin{minted}[frame=single]{cpp}
 std::uint64_t goldilocks_Fp::reduce128(__uint128_t value) {
     auto low = static_cast<std::uint64_t>(value);
@@ -161,10 +149,11 @@ std::uint64_t goldilocks_Fp::reduce128(__uint128_t value) {
 }
 \end{minted}
 
-Pri zaslepovaní polynómov volá Ligero metódu \texttt{random\_element()}, preto
-aj optimalizovaná trieda čerpá náhodnosť zo systémového zdroja
-\texttt{std::random\_device} s odmietacím vzorkovaním. Úprava zrýchľuje iba
-základnú aritmetiku a nemení podmienky \acrshort{r1cs} ani formát dôkazu.
+Pri zaslepovaní polynómov volá Ligero metódu \texttt{random\_element()}, ktorá
+čerpá kryptografickú náhodnosť priamo z OpenSSL funkcie
+\texttt{RAND\_bytes} s odmietacím vzorkovaním. Úprava odstraňuje závislosť od
+\acrshort{gmp}, zrýchľuje základnú aritmetiku a nemení podmienky \acrshort{r1cs}
+ani formát dôkazu.
 
 \section{Obvody v jazyku Circom}\label{sec:impl_circuits}
 
@@ -253,40 +242,38 @@ medzivýsledkov v obvode, označovaných ako pomocné vodiče (\emph{witness}).
 Circom štandardne pre každý obvod generuje vlastný rozsiahly program v jazyku
 C++, ktorý sa pri veľkých konštantných tabuľkách kompiluje dlho.
 
-V priečinku \texttt{libs/proof/} sme preto v súbore
-\texttt{native\_assignment.cpp} naprogramovali všeobecný natívny riešiteľ
-pracujúci priamo nad súborom obmedzení \texttt{\_constraints.json} a tabuľkou
-symbolov \texttt{.sym}. Riešiteľ dosadí hlavné vstupy, preskočí vodiče s
-indexom $-1$ vyradené optimalizáciou \texttt{--O1}, doplní bitové rozklady
+V súbore \texttt{src/proof\_engine.cpp} sme preto naprogramovali integrovaný
+natívny riešiteľ v pamäti procesu pracujúci priamo nad binárnym súborom
+\texttt{.r1cs} a tabuľkou symbolov \texttt{.sym}. Riešiteľ dosadí hlavné vstupy,
+preskočí vodiče vyradené optimalizáciou, doplní bitové rozklady
 \texttt{Num2Bits} a inverzie \texttt{IsZero} a iteratívne vyhodnotí jednoznačné
 lineárne a binárne väzby. Neznáme vodiče nikdy nenahradí nulou a pred odovzdaním
 vektora knižnici \texttt{libiop} preverí každú rovnicu \acrshort{r1cs}.
 
-\subsection{Vnorené nástroje a kontrola integrity súborov}
+\subsection{Vnorené obvody a kontrola integrity súborov}
 
-Aby nebolo nutné pri nasadení spravovať samostatné binárky a skripty, modul
-\texttt{src/runtime\_bundle.cpp} pri behu rozbaľuje vnorené nástroje priamo do
-operačnej pamäte a dočasné pracovné adresáre po dokončení operácie vymaže.
+Šablóny obvodov \texttt{.circom} a minimálna knižnica \texttt{circomlib} sa pri
+preklade zakompilujú skriptom \texttt{cmake/embed\_circuits.cmake} priamo do
+aplikácie. Dôkazové jadro \texttt{proof::Engine} beží v rovnakom procese bez
+pomocných binárok a bez vytvárania dočasných súborov obmedzení.
 
 Integritu použitých súborov stráži trieda \texttt{Protocol} vo dvoch krokoch.
-Pri spustení programu skontroluje podpis manifestu volieb, hash dôkazového
-modulu a verejné parametre záväzkov v súbore \texttt{bdlop.json}. Jednotlivé súbory
-obvodov (\texttt{\_constraints.json}, \texttt{.log}, \texttt{.sym}) sa hašujú
-až pred konkrétnou operáciou a po nej, aby bežné hlasovanie neoverovalo
-nepoužívané obvody dešifrovania.
+Pri príprave a spustení skontroluje podpis manifestu volieb a verejné parametre
+záväzkov v súbore \texttt{bdlop.json}. Jednotlivé súbory obvodov
+(\texttt{.r1cs}, \texttt{.log}, \texttt{.sym}) sa hašujú algoritmom SHA-512
+pred každou operáciou, aby bežné hlasovanie neoverovalo nepoužívané obvody
+dešifrovania.
 
 \section{Sieťová komunikácia a nástenka}\label{sec:impl_crypto_board}
 
 \subsection{Kryptografické rozhranie a TLS 1.3}
 
-Kryptografická vrstva v súbore \texttt{src/crypto.cpp} obaľuje volania knižníc
-\texttt{liboqs} a \texttt{OpenSSL}. Pri overovaní námietky musí overovateľ
-zopakovať zapuzdrenie \acrshort{ml-kem}-768 deterministicky pre hodnotu $m$.
-Použitá verzia \texttt{liboqs} nemá priame rozhranie na zadanie počiatočnej
-hodnoty, preto sme cez \texttt{std::call\_once} zaregistrovali vlastný zdroj náhodnosti s
-príznakom \texttt{thread\_local}. Bežne volá systémový generátor
-\texttt{RAND\_bytes}, no počas kontroly \acrshort{fo} jednorazovo vráti $32$
-bajtov hodnoty $m$ a overí ich úplné spotrebovanie.
+Kryptografická vrstva v súbore \texttt{src/crypto.cpp} využíva výhradne natívne
+rozhranie OpenSSL EVP~($\ge 3.5$). Pri overovaní námietky musí overovateľ
+zopakovať zapuzdrenie \acrshort{ml-kem}-768 deterministicky pre hodnotu $m$,
+čo zabezpečuje priamy parameter OpenSSL \texttt{OSSL\_KEM\_PARAM\_IKME} pri
+volaní \texttt{EVP\_PKEY\_encapsulate\_init} bez potreby nahrádzať globálny
+generátor náhodnosti.
 
 Na sieťovom prenose funkcia \texttt{configure\_post\_quantum\_tls}
 (Výpis~\ref{lst:pq_tls}) na serveri aj u klienta vynucuje protokol
@@ -302,17 +289,17 @@ void configure_post_quantum_tls(struct ssl_ctx_st *context) {
             "failed to enforce TLS 1.3");
     require(SSL_CTX_set1_groups_list(context, "MLKEM768") == 1,
             "failed to enforce ML-KEM-768 key exchange");
-    require(SSL_CTX_set1_sigalgs_list(context, "MLDSA65") == 1,
+    require(SSL_CTX_set1_sigalgs_list(context, "mldsa65") == 1,
             "failed to enforce ML-DSA-65 authentication");
 }
 \end{minted}
 
 \subsection{Ukladanie stavu a prijímanie hlasov}
 
-Verejná nástenka (\texttt{src/board.cpp}) a server autority
-(\texttt{src/server.cpp}) chránia všetky zápisy mutexom \texttt{node.mutex}.
-Metóda \texttt{Node::save} zapisuje skomprimovaný stav
-(\texttt{protocol-state.json.zst}) do dočasného súboru s právami \texttt{0600},
+Verejná nástenka (\texttt{src/board.cpp}), vlastný TLS~1.3 server
+(\texttt{src/https.cpp}) a uzol autority (\texttt{src/server.cpp}) chránia
+všetky zápisy mutexom \texttt{node.mutex}. Metóda \texttt{Node::save} zapisuje
+stav (\texttt{protocol-state.json}) do dočasného súboru s právami \texttt{0600},
 synchronizuje dáta aj adresár na disk a až po atomickom premenovaní vymení stav
 v pamäti, čo chráni dáta pri páde procesu.
 
