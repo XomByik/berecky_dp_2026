@@ -2,7 +2,7 @@
 
 \chapter{Štruktúra projektu PQKryvos}\label{app:structure}
 
-Prehľadné usporiadanie zdrojových súborov, knižníc, pomocných skriptov CMake a aritmetických obvodov v repozitári \texttt{pqkryvos\_voting\_system} zachytáva nasledujúci adresárový strom:
+Druhá príloha dopĺňa modulový prehľad prvej kapitoly (Tabuľka~\ref{tab:moduly}) o presné adresárové usporiadanie zdrojových kódov, skriptov \texttt{CMake}, obvodov Circom a dokazovacej knižnice v repozitári \texttt{pqkryvos\_voting\_system} (verejne ako \texttt{pqkryvos\_dp\_2026}):
 
 {\small
 \dirtree{%
@@ -34,3 +34,5 @@ Prehľadné usporiadanie zdrojových súborov, knižníc, pomocných skriptov CM
 .2 docs/.
 }
 }
+
+Zobrazené členenie oddeľuje aplikačné jadro v C++20 (\texttt{src/}) od skriptov zostavenia (\texttt{cmake/}) a vnoreného matematického základu (\texttt{libs/}); jedinou externou závislosťou zostáva OpenSSL~$\ge 3.5$ a priečinok \texttt{docs/} patrí sprievodnej dokumentácii.

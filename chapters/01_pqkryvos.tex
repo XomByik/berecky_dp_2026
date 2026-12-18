@@ -455,7 +455,7 @@ Aplikácia oddeľuje matematické jadro protokolu od sieťovej vrstvy a použív
 
 Prenositeľnosť a integritu bez závislostí na tretích kryptografických knižniciach zabezpečujú priamo mechanizmy v zdrojových kódoch:
 \begin{itemize}
-    \item \textbf{Vnorené obvody bez externých dátových balíkov} sú pri preklade zakompilované skriptom \texttt{cmake/embed\_circuits.cmake} ako statické reťazce do hlavičky \texttt{generated\_circuits.h}. Pri príprave volieb sa šablóny \texttt{.circom} zapíšu do pracovného adresára volieb a externý kompilátor \texttt{circom} ich preloží do binárnych súborov \texttt{.r1cs}, \texttt{.log} a \texttt{.sym}.
+    \item \textbf{Vnorené obvody bez externých dátových balíkov} sú pri preklade zakompilované skriptom \texttt{cmake/embed\_circuits.cmake} ako statické reťazce do hlavičky \texttt{embedded\_circuits.h}. Pri príprave volieb sa šablóny \texttt{.circom} zapíšu do pracovného adresára volieb a externý kompilátor \texttt{circom} ich preloží do binárnych súborov \texttt{.r1cs}, \texttt{.log} a \texttt{.sym}.
     \item \textbf{Dôkazové jadro v rovnakom procese} (\texttt{proof::Engine}) priamo v pamäti dopĺňa hodnoty vodičov a počíta alebo dávkovo overuje dôkazy Ligero bez spúšťania samostatného pomocného procesu či zapisovania dočasných JSON obmedzení.
     \item \textbf{Integrita artefaktov volieb:} Trieda \texttt{Protocol} pri príprave aj pred každou dôkazovou operáciou overuje odtlačky SHA-512 podpísaného manifestu \texttt{setup.json}, súboru \texttt{bdlop.json} a príslušných súborov obvodov (\texttt{.r1cs}, \texttt{.log}, \texttt{.sym}), čím bráni ich podvrhnutiu počas behu.
 \end{itemize}
