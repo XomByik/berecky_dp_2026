@@ -1,318 +1,368 @@
-\chapter{Postkvantová kryptografia a mriežkové primitívy systému PQKryvos}
+\chapter{Postkvantová kryptografia}
 \label{chap:pqc_mriezky}
 
-Táto kapitola analyzuje vplyv kvantových algoritmov na bezpečnosť klasických systémov elektronického hlasovania a vysvetľuje matematické základy postkvantových primitívov použitých v systéme PQKryvos. Postupne približujeme princíp mriežkovej kryptografie, štandardy NIST \textbf{ML-KEM-768} a \textbf{ML-DSA-65}, konečné pole \textbf{Goldilocks} aj homomorfnú schému záväzkov \textbf{BDLOP}.
+Systém \emph{PQKryvos}~\cite{pqkryvos2026} je elektronický volebný systém
+navrhnutý tak, aby odolal aj útočníkovi s kvantovým počítačom. V tejto kapitole
+opisujeme matematické základy a kryptografické primitívy, ktoré tento systém
+využíva.
 
 % ============================================================================
-\section{Vplyv kvantových počítačov na elektronické hlasovanie}
+\section{Kvantové počítače}
 \label{sec:kvantove_pocitace}
 
-Klasické systémy elektronického hlasovania (napríklad Helios alebo Belenios) stavajú na asymetrických algoritmoch ako RSA, ElGamal alebo na kryptografii nad eliptickými krivkami (ECDSA, ECDH). Ich bezpečnosť vychádza z výpočtovej náročnosti faktorizácie veľkých celých čísel a problému diskrétneho logaritmu.
+Bezpečnosť klasických systémov elektronického hlasovania, napríklad Helios alebo
+Belenios, je založená na náročnosti faktorizácie alebo výpočtu diskrétneho
+logaritmu na bežnom počítači. Pre kvantový počítač, ktorý pracuje s qubitmi v
+superpozícii stavov, tento predpoklad neplatí.
 
-Kvantové výpočty túto bezpečnosť narúšajú dvoma známymi algoritmami:
-\begin{itemize}
-    \item \textbf{Shorov algoritmus}~\cite{shor1994} rieši faktorizáciu aj diskrétny logaritmus v polynomiálnom čase. Na dostatočne veľkom kvantovom počítači by preto bolo možné falšovať digitálne podpisy aj spätne dešifrovať hlasy. Pri elektronických voľbách je kritický najmä scenár \emph{ulož teraz, dešifruj neskôr}, pri ktorom si útočník archivuje verejnú nástenku a neskôr spätne zistí voľby jednotlivých voličov.
-    \item \textbf{Groverov algoritmus}~\cite{grover1996} poskytuje kvadratické zrýchlenie vyhľadávania v neusporiadanom priestore, čím efektívne znižuje bezpečnostnú úroveň symetrických šifier a hašovacích funkcií približne na polovicu. Odolnosť sa dosahuje použitím dostatočne dlhých kľúčov a hašov (AES-256 a 512-bitové haše).
-\end{itemize}
+Shorov algoritmus~\cite{shor1994} rieši faktorizáciu aj diskrétny logaritmus,
+vrátane logaritmu na eliptických krivkách, v polynomiálnom čase. Na dostatočne
+veľkom kvantovom počítači by bolo možné falšovať podpisy a dešifrovať hlasy. Pre
+voľby je rizikom aj scenár „ulož teraz, dešifruj neskôr“ (v angl. harvest now,
+decrypt later). Útočník si pri ňom už dnes uloží obsah verejnej nástenky a o
+niekoľko rokov z neho zistí, ako voliči hlasovali.
 
-Systém PQKryvos~\cite{pqkryvos2026} je postkvantovo bezpečný, pretože v žiadnej svojej vrstve nepoužíva RSA ani eliptické krivky. Všetky jeho stavebné prvky odolávajú Shorovmu aj Groverovmu algoritmu (Tabuľka~\ref{tab:pq_vrstvy}).
+Groverov algoritmus~\cite{grover1996} nájde hľadaný prvok medzi $N$ možnosťami
+v rádovo $\sqrt{N}$ krokoch. Kľúč s dĺžkou $n$ bitov sa tak dá hľadať v rádovo
+$2^{\frac{n}{2}}$ kvantových krokoch namiesto $2^{n}$ pokusov. Na rozdiel od Shorovho
+algoritmu sa mu dá čeliť dlhšími parametrami, v našom prípade šifrou
+\acrshort{aes}-256 a 512-bitovými hashmi.
+
+PQKryvos preto v žiadnej vrstve nepoužíva RSA ani eliptické krivky. Opiera sa o
+mriežkové problémy, pre ktoré nepoznáme efektívny klasický ani kvantový
+algoritmus, a o dostatočne dlhé symetrické kľúče a hashe. Prehľad vrstiev systému
+je v Tabuľke~\ref{tab:pq_vrstvy}.
 
 \begin{table}[htbp]
     \centering
     \footnotesize
-    \caption{Prehľad kryptografických vrstiev systému PQKryvos, ich matematického základu a úlohy v protokole.}
+    \caption{Kryptografické vrstvy systému PQKryvos.}
     \label{tab:pq_vrstvy}
-    \begin{tabular}{@{}p{2.7cm}p{2.7cm}p{3.8cm}p{4.0cm}@{}}
+    \begin{tabular}{@{}
+            >{\raggedright\arraybackslash}p{4.0cm}
+            >{\raggedright\arraybackslash}p{4.4cm}
+            >{\raggedright\arraybackslash}p{5.0cm}@{}}
         \toprule
-        \textbf{Vrstva systému} & \textbf{Použitý primitív} & \textbf{Základ bezpečnosti} & \textbf{Úloha v protokole} \\
+        \textbf{Úloha} & \textbf{Primitív} & \textbf{Základ bezpečnosti} \\
         \midrule
-        Rozdelenie hlasu & Aditívne zdieľanie (3 z 3) & Informačno-teoretické utajenie (bez výpočtového predpokladu) & Utajenie hlasu proti 1 až 2 kompromitovaným autoritám \\
-        \addlinespace[2pt]
-        Záväzky k podielom & BDLOP~\cite{baum2018bdlop} & Mriežkové problémy Module-LWE a Module-SIS & Viazanie podielov a homomorfné sčítanie bez otvárania \\
-        \addlinespace[2pt]
-        Šifrované obálky a TLS výmena kľúčov & ML-KEM-768~\cite{fips203} + AES-256-GCM~\cite{nist80038d} & Module-LWE (FIPS 203) a 256-bitový symetrický kľúč & Dôverné doručenie podielov autoritám a šifrovanie TLS 1.3 \\
-        \addlinespace[2pt]
-        Podpisy záznamov a TLS certifikáty & ML-DSA-65~\cite{fips204} & Module-LWE a Module-SIS (FIPS 204) & Autentifikácia voličov, autorít, nástenky a serverov \\
-        \addlinespace[2pt]
-        Dôkazy platnosti (ZKP) & Ligero~\cite{ames2017ligero} + BLAKE2b-512 & Lineárne kódy a 512-bitové hašovacie funkcie & Overenie platnosti hlasov, námietok a výsledku bez \emph{trusted setupu} \\
+        Rozdelenie hlasu &
+            aditívne zdieľanie (3 z 3) &
+            informačno-teoretické utajenie \\
+        Záväzky k podielom hlasu &
+            \acrshort{bdlop}~\cite{baum2018bdlop} &
+            Module-LWE a Module-SIS \\
+        Šifrované obálky a \acrshort{tls} 1.3 &
+            \acrshort{ml-kem}-768~\cite{fips203},
+            \acrshort{aes}-256-GCM~\cite{nist80038d} &
+            Module-LWE, 256-bitový kľúč \\
+        Podpisy a certifikáty &
+            \acrshort{ml-dsa}-65~\cite{fips204} &
+            Module-LWE a Module-SIS \\
+        Dôkazy s nulovou znalosťou &
+            Ligero~\cite{ames2017ligero}, BLAKE2b-512 &
+            lineárne kódy a hashovacie funkcie \\
         \bottomrule
     \end{tabular}
 \end{table}
 
 % ============================================================================
-\section{Základy mriežkovej kryptografie}
-\label{sec:mriezky}
-
-Postkvantová kryptografia založená na mriežkach ponúka krátke výpočtové časy, paralelizovateľnosť a silné bezpečnostné záruky~\cite{levicky2020}. V tejto podkapitole si priblížime pojem mriežky a dva základné mriežkové problémy (LWE a SIS), na ktorých stoja algoritmy nášho volebného systému.
-
-\subsection{Mriežka a základné mriežkové problémy}
-
-\textbf{Mriežka} je pravidelná diskrétna sieť bodov v $N$-rozmernom priestore. Ak máme $N$ lineárne nezávislých vektorov $\mathbf{b}_1, \mathbf{b}_2, \dots, \mathbf{b}_N \in \mathbb{R}^N$, potom mriežku tvorí množina všetkých ich celočíselných lineárnych kombinácií:
-\begin{equation}
-    \mathcal{L}(\mathbf{b}_1, \dots, \mathbf{b}_N) = \left\{ \sum_{i=1}^{N} x_i \mathbf{b}_i \;\middle|\; x_i \in \mathbb{Z} \right\}.
-\end{equation}
-Vektory $\mathbf{b}_1, \dots, \mathbf{b}_N$ tvoria \textbf{bázu} mriežky. Tú istú mriežku možno vyjadriť rôznymi bázami (Obrázok~\ref{fig:mriezka_bazy}).
-
-\begin{figure}[htbp]
-    \centering
-    \begin{tikzpicture}[
-        pt/.style={circle, fill=black, inner sep=1.2pt},
-        bvec/.style={-{Stealth[length=2.2mm, width=1.5mm]}, line width=0.95pt, draw=black}
-    ]
-        \begin{scope}[xshift=0cm]
-            \draw[black!25, line width=0.3pt] (0.5,0.5) grid[step=1.0] (4.5,3.5);
-            \foreach \x in {1,2,3,4} {
-                \foreach \y in {1,2,3} {
-                    \node[pt] at (\x,\y) {};
-                }
-            }
-            \draw[bvec] (1,1) -- (2,1) node[midway, below, font=\scriptsize] {$\mathbf{b}_1$};
-            \draw[bvec] (1,1) -- (1,2) node[midway, left, font=\scriptsize] {$\mathbf{b}_2$};
-            \node[font=\scriptsize, below left] at (1,1) {$(0,0)$};
-
-            \node[font=\scriptsize] at (2.72, 2.22) {$\times$};
-            \draw[dashed, line width=0.6pt] (2.72, 2.22) -- (3,2);
-            \node[font=\scriptsize, above left] at (2.78, 2.22) {$\mathbf{w}$};
-
-            \node[font=\footnotesize] at (2.5, 0.05) {a) Dobrá (krátka, kolmá) báza $B_1$};
-        \end{scope}
-
-        \begin{scope}[xshift=6.8cm]
-            \draw[black!25, line width=0.3pt] (0.5,0.5) grid[step=1.0] (4.5,3.5);
-            \foreach \x in {1,2,3,4} {
-                \foreach \y in {1,2,3} {
-                    \node[pt] at (\x,\y) {};
-                }
-            }
-            \draw[bvec] (1,1) -- (3,2) node[midway, below right, font=\scriptsize] {$\mathbf{b}'_1$};
-            \draw[bvec] (1,1) -- (4,3) node[pos=0.6, above left, font=\scriptsize] {$\mathbf{b}'_2$};
-            \draw[dashed, line width=0.45pt, black!70] (3,2) -- (4,3);
-            \node[font=\scriptsize, below left] at (1,1) {$(0,0)$};
-
-            \node[font=\footnotesize] at (2.5, 0.05) {b) Zlá (dlhá, šikmá) báza $B_2$};
-        \end{scope}
-    \end{tikzpicture}
-    \caption{Rovnaká dvojrozmerná mriežka $\mathbb{Z}^2$ vyjadrená krátkou kolmou bázou $B_1 = \{(1,0), (0,1)\}$ a dlhou šikmou bázou $B_2 = \{(2,1), (3,2)\}$.}
-    \label{fig:mriezka_bazy}
-\end{figure}
-
-Ak poznáme krátku, takmer kolmú bázu $B_1$, nájdenie najbližšieho bodu mriežky k bodu $\mathbf{w}$ je jednoduché. Ak však máme k dispozícii iba dlhú šikmú bázu $B_2$ vo vysokorozmernom priestore (stovky až tisíce rozmerov), riešenie nasledujúcich dvoch problémov je výpočtovo neuskutočniteľné aj pre kvantový počítač:
-\begin{itemize}
-    \item \textbf{SVP (\emph{Shortest Vector Problem})} -- nájsť najkratší nenulový vektor v mriežke,
-    \item \textbf{CVP (\emph{Closest Vector Problem})} -- nájsť bod mriežky najbližší k zadanému bodu $\mathbf{w}$ mimo mriežky.
-\end{itemize}
-
-\subsection{Problémy LWE a SIS}
-
-Praktické mriežkové kryptosystémy sa stavajú nad dvoma algebraickými problémami v modulárnej aritmetike: \textbf{LWE} a \textbf{SIS}.
-
-\textbf{Problém LWE (\emph{Learning With Errors} -- rovnice so šumom)} možno priblížiť na sústave rovníc s modulom $q = 17$ a neznámym tajným vektorom $\mathbf{s} = (3, 5)$. Bez šumu sú rovnice presné:
-\begin{align}
-    2s_1 + 4s_2 &\equiv 9 \pmod{17}, \\
-    5s_1 + 1s_2 &\equiv 3 \pmod{17}.
-\end{align}
-Z presných rovníc možno Gaussovou elimináciou okamžite vyjadriť $s_2 \equiv 3 - 5s_1$, dosadiť do prvej rovnice a získať presné riešenie $\mathbf{s} = (3, 5)$. Pri probléme LWE však ku každej rovnici pridáme malý tajný náhodný šum $\mathbf{e}$, napríklad $\mathbf{e} = (1, -1, 1)$:
-\begin{equation}
-    \mathbf{t} = \mathbf{A} \cdot \mathbf{s} + \mathbf{e} \pmod{q}.
-\end{equation}
-Pre náš príklad dostaneme mierne pozmenené pravé strany:
-\begin{align}
-    2s_1 + 4s_2 + 1 &\equiv 10 \pmod{17}, \\
-    5s_1 + 1s_2 - 1 &\equiv 2 \pmod{17}, \\
-    7s_1 + 3s_2 + 1 &\equiv 3 \pmod{17}.
-\end{align}
-Ak sa útočník pokúsi rovnakým spôsobom použiť elimináciu bez znalosti šumu (z druhej rovnice $s_2 \equiv 2 - 5s_1$), dosadením do prvej rovnice dostane $8 - s_1 \equiv 10 \pmod{17}$, teda nesprávny výsledok $\mathbf{s}' = (15, 12)$. Aj minimálny šum $\pm 1$ v modulárnej aritmetike elimináciu znehodnotí. V reálnych parametroch so stovkami rovníc je zistenie $\mathbf{s}$ z verejnej dvojice $(\mathbf{A}, \mathbf{t})$ výpočtovo neuskutočniteľné.
-
-\textbf{Problém SIS (\emph{Short Integer Solution} -- krátke riešenie)} vychádza z verejnej náhodnej matice $\mathbf{A}$ s väčším počtom stĺpcov než riadkov (viac neznámych než rovníc). Úlohou je nájsť nenulový vektor $\mathbf{r}$ s \textbf{malými koeficientmi} (napríklad iba z $\{-1, 0, 1\}$), pre ktorý platí:
-\begin{equation}
-    \mathbf{A} \cdot \mathbf{r} \equiv \mathbf{0} \pmod{q}.
-\end{equation}
-Keby mohol mať vektor $\mathbf{r}$ ľubovoľne veľké čísla, nájdenie riešenia by bolo triviálne. Požiadavka na krátkosť vektora $\mathbf{r}$ však z tejto úlohy robí ťažký mriežkový problém, na ktorom stojí nemožnosť falšovania záväzkov a podpisov.
-
-\textbf{Modulové mriežky (Module-LWE a Module-SIS)} riešia veľkosť kľúčov. Keby matice $\mathbf{A}$ obsahovali obyčajné čísla, verejné kľúče by mali stovky kilobajtov. Moderné štandardy preto ako prvky matice používajú polynómy z vhodného okruhu polynómov (konkrétne okruhy pre ML-KEM-768 a BDLOP uvádzame v nasledujúcich podkapitolách). Veľkosť kľúčov tak klesne na jednotky kilobajtov a násobenie polynómov možno efektívne urýchliť transformáciami NTT a FFT.
-
-% ============================================================================
-\section{Postkvantové mriežkové štandardy NIST v systéme PQKryvos}
-\label{sec:nist_standardy}
-
-V roku 2024 zverejnil Národný inštitút pre štandardy a technológie (NIST) prvé finálne postkvantové štandardy založené na modulových mriežkach. V systéme PQKryvos využívame oba hlavné štandardy v bezpečnostnej úrovni \textbf{NIST Level~3} (ekvivalent sily AES-192).
-
-\subsection{Mechanizmus zapuzdrenia kľúčov ML-KEM-768}
-
-Algoritmus \textbf{ML-KEM-768} (štandard FIPS~203, predtým CRYSTALS-Kyber)~\cite{fips203} slúži na bezpečné dohodnutie jednorazového tajomstva. Výpočty prebiehajú v okruhu polynómov
-\begin{equation}
-    \mathcal{R}_{\mathrm{KEM}} = \frac{\mathbb{Z}_{3329}[X]}{X^{256} + 1}
-\end{equation}
-s rozmerom modulu $k = 3$ (matica $3 \times 3$ polynómov). Verejný kľúč autority tvorí dvojica $(\mathbf{A}_{\mathrm{KEM}}, \mathbf{t})$, kde
-\begin{equation}
-    \mathbf{t} = \mathbf{A}_{\mathrm{KEM}} \cdot \mathbf{s} + \mathbf{e} \pmod{3329}
-\end{equation}
-a tajné vektory polynómov $\mathbf{s}, \mathbf{e}$ majú malé koeficienty z intervalu $[-2, 2]$.
-
-Pri zapuzdrení klient zakóduje 256-bitovú správu $m$ tak, že bit $0$ namapuje na hodnotu $0$ a bit $1$ na polovicu modula ($\approx 1665$), a zašle zašumený šifrový text $(\mathbf{u}, v)$. Autorita pri dešifrovaní pomocou tajného kľúča $\mathbf{s}$ vypočíta:
-\begin{equation}
-    z = v - \mathbf{u}^{T}\mathbf{s} \pmod{3329}.
-\end{equation}
-Výsledný polynóm $z$ obsahuje pôvodné bity správy $m$ spolu s malým šumom. Jednotlivé koeficienty $z_i \in [0, 3328]$ sa potom zaokrúhlením \texttt{Compress}$_1$ prevedú späť na bity: hodnoty blízko $0$ alebo $3329$ predstavujú bit $0$, zatiaľ čo hodnoty v strednom intervale $833 \le z_i \le 2496$ predstavujú bit $1$ (Obrázok~\ref{fig:mlkem_prahovanie}).
-
-\begin{figure}[htbp]
-    \centering
-    \resizebox{0.96\textwidth}{!}{%
-    \begin{tikzpicture}
-        \draw[line width=0.75pt] (0, 0) -- (13.2, 0);
-        \foreach \x/\val in {0/0, 3.3/833, 6.6/1665, 9.9/2496, 13.2/3329} {
-            \draw[line width=0.65pt] (\x, 0.16) -- (\x, -0.16);
-            \node[pqlbl, below] at (\x, -0.22) {$\val$};
-        }
-
-        \draw[line width=2.4pt] (3.3, 0) -- (9.9, 0);
-
-        \node[font=\small] at (1.65, 0.62) {bit $0$};
-        \node[font=\small] at (6.6, 0.62) {\textbf{bit $1$} ($833 \le z_i \le 2496$)};
-        \node[font=\small] at (11.55, 0.62) {bit $0$};
-
-        \fill (8.1, 0) circle (2.4pt);
-        \draw[pqarr] (8.1, -1.15) -- (8.1, -0.22);
-        \node[pqlbl, below] at (8.1, -1.18) {príklad: $z_i = 1665 + \text{šum} = 2045 \Rightarrow m_i = 1$};
-    \end{tikzpicture}%
-    }
-    \caption{Princíp zaokrúhlenia koeficientu $z_i$ po dešifrovaní v ML-KEM-768 nad $\mathbb{Z}_{3329}$.}
-    \label{fig:mlkem_prahovanie}
-\end{figure}
-
-Práve tento dešifrovací vzťah a prahový interval $833 \le z_i \le 2496$ overuje pri podaní námietky proti poškodenej obálke náš modul \texttt{src/mlkem\_relation.cpp} spolu s obvodom \texttt{mlkem\_decryption.circom} bez odhalenia tajného kľúča $\mathbf{s}$.
-
-\subsection{Digitálny podpisový algoritmus ML-DSA-65}
-
-Algoritmus \textbf{ML-DSA-65} (štandard FIPS~204, predtým CRYSTALS-Dilithium)~\cite{fips204} je postkvantový podpisový štandard založený na problémoch Module-LWE a Module-SIS. Verejný kľúč má mriežkový tvar $\mathbf{t} = \mathbf{A} \cdot \mathbf{s}_1 + \mathbf{s}_2$ s krátkymi tajnými vektormi $\mathbf{s}_1, \mathbf{s}_2$.
-
-Pri podpise správy si podpisujúci zvolí jednorazový maskovací vektor $\mathbf{y}$, z hašu správy odvodí riedku výzvu $c$ a zostaví podpisový vektor
-\begin{equation}
-    \mathbf{z} = \mathbf{y} + c \cdot \mathbf{s}_1.
-\end{equation}
-Vďaka zamaskovaniu náhodným vektorom $\mathbf{y}$ (a odmietaciemu vzorkovaniu nebezpečných prípadov) podpis neprezradí tajný kľúč $\mathbf{s}_1$. Overovateľ následne skontroluje, že vektor $\mathbf{z}$ má dostatočne malé koeficienty a že spĺňa overovaciu rovnicu s verejným kľúčom $(\mathbf{A}, \mathbf{t})$. Sfalšovanie krátkeho podpisu bez znalosti $\mathbf{s}_1$ by vyžadovalo prelomiť Module-SIS.
-
-% ============================================================================
 \section{Konečné pole Goldilocks}
 \label{sec:goldilocks}
 
-Spoločným aritmetickým základom takmer celého systému PQKryvos je konečné prvočíselné pole \textbf{Goldilocks} $\mathbb{F}_q$. Ide o množinu celých čísel $\{0, 1, \dots, q - 1\}$, v ktorej sa všetky operácie (sčítanie, odčítanie, násobenie a delenie pomocou inverzného prvku) vykonávajú so zvyškom po delení špeciálnym 64-bitovým prvočíslom:
+Mriežkové schémy počítajú s celými číslami, ktoré po každej operácii nahradia
+zvyškom po delení modulom $q$. Ak je $q$ prvočíslo, čísla $0, 1, \dots, q-1$
+tvoria konečné pole $\mathbb{F}_q$, v ktorom má každý nenulový prvok $a$
+inverzný prvok $a^{-1}$ s vlastnosťou $a \cdot a^{-1} \equiv 1 \pmod{q}$.
+Napríklad v poli $\mathbb{F}_{17}$ platí $9 + 12 = 21 \equiv 4$ a
+$5 \cdot 7 = 35 \equiv 1$, takže $5^{-1} = 7$. Deliť piatimi potom znamená
+násobiť siedmimi, a teda $\frac{3}{5} = 3 \cdot 7 \equiv 4$.
+
+Spoločným aritmetickým základom systému PQKryvos je pole Goldilocks. Jeho
+modulom je 64-bitové prvočíslo
 \begin{equation}
     q = 2^{64} - 2^{32} + 1 = 18\,446\,744\,069\,414\,584\,321.
 \end{equation}
-Vďaka počítaniu v konečnom poli nevznikajú žiadne zaokrúhľovacie chyby a každý výsledok ostáva v presnom celočíselnom rozsahu.
+Každý prvok poľa sa zmestí do typu \texttt{uint64\_t}, a na rozdiel od
+256-bitových polí pri eliptických krivkách tak nie sú potrebné viacpresné
+knižnice. Z tvaru prvočísla zároveň vyplýva kongruencia
+\begin{equation}
+    \label{eq:goldilocks_fold}
+    2^{64} \equiv 2^{32} - 1 \pmod{q},
+\end{equation}
+ktorá umožňuje redukciu bez delenia. Súčin dvoch prvkov je 128-bitové
+číslo $\mathrm{high} \cdot 2^{64} + \mathrm{low}$, kde $\mathrm{high}$ je jeho
+horná a $\mathrm{low}$ dolná polovica. Mocninu $2^{64}$ nahradíme výrazom
+$2^{32} - 1$, krok v prípade potreby zopakujeme a na záver odčítame $q$. Tento
+postup realizuje funkcia \texttt{reduce128} v súbore \texttt{src/bdlop.cpp}.
 
-\textbf{Prečo systém využíva práve toto prvočíslo:}
-Označenie \emph{Goldilocks} vyjadruje, že veľkosť a algebraická štruktúra tohto modula predstavujú ideálny kompromis pre 64-bitové procesory aj pre postkvantové dôkazové systémy:
-\begin{itemize}
-    \item \textbf{Priame mapovanie na 64-bitové registre:} Každý prvok poľa má šírku najviac $64$ bitov, takže sa ukladá priamo do natívneho typu \texttt{uint64\_t}. Na rozdiel od 256-bitových polí pri eliptických krivkách nevyžaduje základná aritmetika pomalé viacpresné knižnice.
-    \item \textbf{Rýchla modulárna redukcia bez delenia:} Zo samotného tvaru prvočísla $q = 2^{64} - 2^{32} + 1$ vyplýva kongruencia
-    \begin{equation}
-        \label{eq:goldilocks_fold}
-        2^{64} \equiv 2^{32} - 1 \pmod{q}.
-    \end{equation}
-    Pri násobení dvoch 64-bitových prvkov vznikne 128-bitový súčin $V = \mathrm{high} \cdot 2^{64} + \mathrm{low}$. Namiesto pomalého celočíselného delenia stačí hornú polovicu $\mathrm{high}$ vynásobiť konštantou $2^{32} - 1$ a pripočítať k dolnej polovici $\mathrm{low}$.
-    \item \textbf{Podpora presnej transformácie FFT/NTT:} Počet nenulových prvkov poľa možno rozložiť ako
-    \begin{equation}
-        q - 1 = 2^{64} - 2^{32} = 2^{32} \cdot (2^{32} - 1).
-    \end{equation}
-    Keďže $q - 1$ je deliteľné číslom $2^{32}$, pole obsahuje primitívne korene jednotky pre každú mocninu dvojky až do $2^{32}$ (odvodené z generátora $g = 7$). Umožňuje tak počítať presnú celočíselnú FFT bez čísel s pohyblivou rádovou čiarkou.
-\end{itemize}
-
-\textbf{Využitie poľa Goldilocks v systéme PQKryvos:}
-Jednotné pole $\mathbb{F}_q$ spája štyri vrstvy nášho systému bez nutnosti konverzie medzi rôznymi aritmetikami:
-\begin{enumerate}
-    \item \textbf{Aditívne zdieľanie hlasu (3 z 3):} Podiely hlasu sú vektory prvkov poľa $\mathbb{F}_q$ sčítavané modulo $q$.
-    \item \textbf{Mriežkové záväzky BDLOP:} Koeficienty polynómov záväzkov patria priamo do poľa $\mathbb{F}_q$.
-    \item \textbf{Obvody R1CS v jazyku Circom:} Všetkých päť overovacích obvodov sa prekladá prepínačom \texttt{--prime goldilocks}, takže všetky kvadratické rovnice platia nad $\mathbb{F}_q$.
-    \item \textbf{Dôkazy Ligero:} Knižnica \texttt{libiop} vykonáva nad poľom $\mathbb{F}_q$ Reed-Solomonovo kódovanie (cez FFT) aj lineárne kombinácie pri tvorbe a overovaní dôkazov.
-\end{enumerate}
-Jedinou časťou protokolu s odlišným modulom je ML-KEM-768 ($3329$), preto obvod \texttt{dec\_k} vyjadruje redukciu modulo $3329$ explicitne cez celočíselný podiel.
+V poli $\mathbb{F}_q$ sa sčítavajú podiely hlasu, patria doň koeficienty
+záväzkov a prebiehajú v ňom výpočty overovacích obvodov a dôkazov Ligero. Inými
+modulmi počítajú iba \acrshort{ml-kem} ($3329$) a \acrshort{ml-dsa}
+($8\,380\,417$). Podrobnejšie informácie o konečných poliach možno nájsť
+v~\cite{levicky2020}.
 
 % ============================================================================
-\section{Mriežková schéma záväzkov BDLOP}
-\label{sec:bdlop_teoria}
+\section{Mriežkové problémy}
+\label{sec:mriezky}
 
-Kryptografický záväzok možno prirovnať k zapečatenej nepriehľadnej obálke, do ktorej volič vloží svoj podiel hlasu a zverejní ju na nástenke. Záväzok musí súčasne spĺňať dve základné vlastnosti:
-\begin{itemize}
-    \item \textbf{utajenie (\emph{hiding})} -- zo zverejneného záväzku nemožno zistiť ukrytú hodnotu a rovnaký hlas vytvorí pri každom použití iný záväzok,
-    \item \textbf{viazanie (\emph{binding})} -- po zverejnení záväzku nie je možné dodatočne predložiť inú hodnotu, ktorá by zodpovedala tomu istému záväzku.
-\end{itemize}
-
-V protokole PQKryvos využívame mriežkovú schému záväzkov \textbf{BDLOP} (\emph{Baum--Damgård--Lyubashevsky--Oechsner--Peikert})~\cite{baum2018bdlop}, ktorá k týmto dvom vlastnostiam pridáva \textbf{aditívnu homomorfnosť} -- súčet záväzkov sa priamo rovná záväzku k súčtu skrytých správ.
-
-\subsection{Matematická konštrukcia a bezpečnostný princíp}
-
-Výpočty schémy BDLOP prebiehajú v okruhu polynómov nad poľom Goldilocks $\mathbb{F}_q$:
+Mriežka je pravidelná množina bodov v $N$-rozmernom priestore. Ak $\mathbf{b}_1,
+\dots, \mathbf{b}_N \in \mathbb{R}^N$ sú lineárne nezávislé vektory, mriežku
+tvoria všetky ich celočíselné lineárne kombinácie
 \begin{equation}
-    R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
+    \mathcal{L}(\mathbf{b}_1, \dots, \mathbf{b}_N)
+    = \left\{ \sum_{i=1}^{N} x_i \mathbf{b}_i
+    \;\middle|\; x_i \in \mathbb{Z} \right\},
 \end{equation}
-Redukčný polynóm $\Phi_{729}(X)$ má stupeň $486$, poskytuje 128-bitovú postkvantovú bezpečnosť a riedku štruktúru (iba tri nenulové členy), z ktorej pri násobení polynómov vyplýva jednoduché redukčné pravidlo:
+kde vektory $\mathbf{b}_1, \dots, \mathbf{b}_N$ sú bázou mriežky. S bezpečnosťou
+kryptosystémov súvisia dva problémy. Problém najkratšieho vektora (Shortest
+Vector Problem -- SVP) spočíva v nájdení najkratšieho nenulového vektora
+mriežky. Pri probléme najbližšieho vektora (Closest Vector Problem -- CVP) sa
+hľadá bod mriežky najbližší k danému bodu. Ak útočník pozná iba bázu z dlhých
+šikmých vektorov, pri stovkách rozmerov a vhodne zvolených inštanciách ich
+efektívne nevyrieši.
+
+\subsection{Problém učenia s chybami - LWE}
+
+Problém učenia s chybami (Learning With Errors -- LWE)
+zaviedol Regev~\cite{regev2005}. Zverejní sa matica $\mathbf{A}$ a vektor
+\begin{equation}
+    \mathbf{t} = \mathbf{A} \cdot \mathbf{s} + \mathbf{e} \pmod{q},
+\end{equation}
+kde $\mathbf{s}$ je tajný vektor a $\mathbf{e}$ je tajný šum s malými
+koeficientmi. Úlohou útočníka je nájsť $\mathbf{s}$. Bez šumu by išlo o bežnú
+sústavu lineárnych rovníc, ktorú rýchlo vyrieši Gaussova eliminácia.
+
+Vplyv šumu ukážeme pre $q = 17$, $\mathbf{s} = (3, 5)$, maticu s riadkami
+$(2, 4)$, $(5, 1)$, $(7, 3)$ a šum $\mathbf{e} = (1, -1, 1)$. Zverejnený vektor
+je potom $\mathbf{t} = (10, 2, 3)$, napríklad jeho prvá zložka je
+$2 \cdot 3 + 4 \cdot 5 + 1 \equiv 10$. Ak útočník vyrieši prvé dve rovnice,
+ako keby šum neexistoval, dostane $\mathbf{s}' = (15, 12)$, teda hodnoty
+vzdialené od správneho riešenia. Po dosadení do tretej rovnice mu vyjde
+$7 \cdot 15 + 3 \cdot 12 = 141 \equiv 5$ namiesto $3$.
+
+Pri dvoch neznámych sa dá vyskúšať všetkých $17^2 = 289$ dvojíc a ponechať tú,
+pre ktorú je rozdiel $\mathbf{t} - \mathbf{A} \cdot \mathbf{s}$ malý. V
+skutočných schémach sú neznámych stovky a takéto úplné prehľadávanie nie je
+možné. Vektor $\mathbf{t}$ zodpovedá bodu mriežky posunutému o šum, a ide tak o
+obdobu problému CVP. Pri vhodných parametroch sa tiež predpokladá, že dvojicu
+$(\mathbf{A}, \mathbf{t})$ nie je možné odlíšiť od náhodných čísel.
+
+\subsection{Problém krátkeho celočíselného riešenia - SIS}
+
+Problém krátkeho celočíselného riešenia (Short Integer Solution -- SIS) pochádza
+z práce Ajtaia~\cite{ajtai1996}. Pre verejnú náhodnú maticu $\mathbf{A}$, ktorá
+má viac stĺpcov než riadkov, sa hľadá nenulový vektor $\mathbf{r}$ s malými
+koeficientmi, pre ktorý platí
+\begin{equation}
+    \mathbf{A} \cdot \mathbf{r} \equiv \mathbf{0} \pmod{q}.
+\end{equation}
+Nájsť ľubovoľné riešenie je ľahké, náročné je nájsť krátke. Ide o obdobu
+problému SVP, od ktorej ťažkosti závisí nesfalšovateľnosť záväzkov a podpisov.
+
+Ak sú prvkami matice čísla, pri rozmeroch rádovo $1000 \times 1000$ má matica
+milión prvkov. Štandardy preto používajú polynómy, z ktorých každý reprezentuje
+celý štruktúrovaný blok matice. Takéto varianty sa nazývajú Module-LWE a
+Module-SIS. Podrobnejšie informácie o mriežkach možno nájsť
+v~\cite{levicky2020}.
+
+% ============================================================================
+\section{Okruhy polynómov}
+\label{sec:okruh_polynomov}
+
+Vektor koeficientov $(a_0, a_1, \dots, a_{n-1})$ možno zapísať ako polynóm $a_0
++ a_1 X + \dots + a_{n-1} X^{n-1}$. Polynómy sa sčítavajú po koeficientoch.
+Súčin sa redukuje zvoleným polynómom, podobne ako číslo modulom. Množina
+polynómov s takto definovaným sčítaním a násobením sa nazýva okruh polynómov.
+Schéma \acrshort{bdlop} v systéme PQKryvos pracuje v okruhu
 \begin{equation}
     \label{eq:phi729}
-    X^{486} \equiv -X^{243} - 1 \pmod{\Phi_{729}(X)}.
+    R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad
+    \Phi_{729}(X) = X^{486} + X^{243} + 1,
 \end{equation}
-
-Pred začiatkom volieb sa vygeneruje verejná náhodná matica polynómov $\mathbf{A}$ zložená z hornej časti $\mathbf{A}_1$ (6 riadkov) a spodnej časti $\mathbf{A}_2$ (1 riadok), ku ktorej neexistuje žiadny tajný kľúč. Pri tvorbe záväzku k podielu hlasu $x \in R_q$ si volič zvolí \textbf{tajný krátky maskovací vektor} $\mathbf{r} \in R_q^{13}$ zložený z 13 polynómov s koeficientmi z $\{-1, 0, 1\}$. Samotný záväzok tvorí sedem výstupných polynómov $(\mathbf{t}_1, t_2)$:
+kde $\mathbb{F}_q$ je pole Goldilocks a $\Phi_{729}$ je redukčný polynóm. Jeden
+prvok okruhu má $486$ koeficientov. Z $\Phi_{729}(X) = 0$ vyplýva redukčné
+pravidlo
 \begin{equation}
-    \mathrm{Com}(x, \mathbf{r}) = \begin{pmatrix} \mathbf{t}_1 \\ t_2 \end{pmatrix} = \begin{pmatrix} \mathbf{A}_1 \\ \mathbf{A}_2 \end{pmatrix} \cdot \mathbf{r} + \begin{pmatrix} \mathbf{0} \\ x \end{pmatrix}.
+    X^{486} \equiv -X^{243} - 1.
 \end{equation}
-Vzťah medzi jednotlivými časťami záväzku a mriežkovými problémami znázorňuje Obrázok~\ref{fig:bdlop_schema}.
+Súčin dvoch prvkov má stupeň najviac $970$ a jeden krok redukcie môže vytvoriť
+člen, ktorý má stále stupeň aspoň $486$. Funkcia \texttt{commit} v súbore
+\texttt{src/bdlop.cpp} preto redukuje koeficienty od najvyššieho stupňa nadol.
 
-\begin{figure}[htbp]
+\label{sec:fft}
+Priame násobenie dvoch polynómov s $n$ koeficientmi vyžaduje $n^2$ súčinov.
+Číselnoteoretická transformácia (Number Theoretic Transform --
+\acrshort{ntt}), čiže rýchla Fourierova transformácia nad konečným poľom, oba
+polynómy vyhodnotí v mocninách primitívneho koreňa jednotky, hodnoty vynásobí po
+zložkách a inverznou transformáciou z nich získa koeficienty súčinu. Potrebuje
+rádovo $n \log n$ operácií a počíta bez zaokrúhľovacích chýb. Keďže
+$q - 1 = 2^{32} (2^{32} - 1)$, pole Goldilocks obsahuje primitívne korene
+jednotky pre každú mocninu dvojky až do $2^{32}$. V systéme sa pri záväzkoch
+používa transformácia dĺžky $1024$ a v obvode, ktorý dokazuje dešifrovanie,
+dĺžka $512$. Podrobnejšie informácie o variante \acrshort{ntt} v
+\acrshort{ml-kem} možno nájsť v~\cite{fips203}.
+
+% ============================================================================
+\section{Štandardy postkvantovej kryptografie}
+\label{sec:nist_standardy}
+
+Americký Národný inštitút pre štandardy a technológie (National Institute of
+Standards and Technology -- NIST) zverejnil v roku 2024 prvé postkvantové
+štandardy. Z nich používame FIPS~203 a FIPS~204, založené na modulových
+mriežkach, v bezpečnostnej kategórii~3, ktorá zodpovedá náročnosti hľadania
+kľúča šifry \acrshort{aes}-192.
+
+\subsection{Zapuzdrenie kľúča - ML-KEM}
+
+Mechanizmus \acrshort{ml-kem}-768 (FIPS~203, predtým
+CRYSTALS-Kyber)~\cite{fips203} slúži na dohodnutie zdieľaného tajomstva.
+Odosielateľ z verejného kľúča príjemcu vytvorí 32-bajtové tajomstvo a šifrovaný
+text, z ktorého to isté tajomstvo získa iba držiteľ tajného kľúča. Vnútorná
+šifrovacia schéma sa v štandarde nazýva \acrshort{k-pke} a počíta s maticami
+$3 \times 3$ polynómov z okruhu $\frac{\mathbb{Z}_{3329}[X]}{(X^{256} + 1)}$. Verejný
+kľúč tvorí matica $\mathbf{A}$ a vektor
+\begin{equation}
+    \mathbf{t} = \mathbf{A} \cdot \mathbf{s} + \mathbf{e} \pmod{3329},
+\end{equation}
+kde $\mathbf{s}$ je tajný kľúč a $\mathbf{e}$ je šum, oba s koeficientmi z
+intervalu $[-2, 2]$. Ide teda o problém Module-LWE. Verejný kľúč má $1184$
+bajtov, tajný $2400$ bajtov a šifrovaný text $1088$ bajtov.
+
+Pri zapuzdrení sa z náhodnej 256-bitovej správy $m$ odvodí tajomstvo aj malé
+náhodné hodnoty $\mathbf{r}$, $\mathbf{e}_1$ a $e_2$. Zjednodušene, bez
+kompresie, má šifrovaný text tvar
+\begin{equation}
+    \mathbf{u} = \mathbf{A}^{T} \mathbf{r} + \mathbf{e}_1, \qquad
+    v = \mathbf{t}^{T} \mathbf{r} + e_2 + 1665 \cdot m,
+\end{equation}
+kde $1665$ je zaokrúhlená polovica modulu a každý bit správy je jeden
+koeficient. Držiteľ tajného kľúča vypočíta
+\begin{equation}
+    z = v - \mathbf{s}^{T}\mathbf{u}
+    = 1665 \cdot m + \mathbf{e}^{T}\mathbf{r} + e_2
+    - \mathbf{s}^{T}\mathbf{e}_1 \pmod{3329}.
+\end{equation}
+Člen s maticou $\mathbf{A}$ sa vyruší a ostane správa s malým šumom.
+Zaokrúhlenie \texttt{Compress}$_1$ potom z každého koeficientu $z_i$ urobí bit
+$1$, ak $833 \le z_i \le 2496$, a inak bit $0$. Obnovená správa sa nakoniec
+znova zašifruje a porovná s prijatým šifrovaným textom (Fujisakiho-Okamotova
+transformácia), čím sa odhalí jeho úprava. Správnosť dešifrovania
+\acrshort{k-pke} pri námietke voliča dokazuje obvod
+\texttt{mlkem\_decryption.circom} bez odhalenia tajného kľúča. Redukciu modulo
+$3329$ v ňom vyjadruje rovnica s celočíselným podielom, pretože obvod počíta v
+poli Goldilocks.
+
+\subsection{Digitálny podpis - ML-DSA}
+
+Algoritmus \acrshort{ml-dsa}-65 (FIPS~204, predtým
+CRYSTALS-Dilithium)~\cite{fips204} je podpisová schéma založená na problémoch
+Module-LWE a Module-SIS. Počíta v okruhu
+$\frac{\mathbb{Z}_{8380417}[X]}{(X^{256} + 1)}$ s maticou $6 \times 5$. Verejný kľúč
+obsahuje informáciu o vektore
+$\mathbf{t} = \mathbf{A} \cdot \mathbf{s}_1 + \mathbf{s}_2$, kde $\mathbf{s}_1$
+a $\mathbf{s}_2$ sú krátke tajné vektory. Verejný kľúč má $1952$ bajtov, tajný
+$4032$ bajtov a podpis $3309$ bajtov.
+
+Pri podpise sa zvolí jednorazový maskovací vektor $\mathbf{y}$ a vypočíta sa
+$\mathbf{w} = \mathbf{A} \cdot \mathbf{y}$. Z hashu správy a z horných bitov
+$\mathbf{w}$ sa odvodí riedka výzva $c$ a zostaví sa podpisový vektor
+\begin{equation}
+    \mathbf{z} = \mathbf{y} + c \cdot \mathbf{s}_1.
+\end{equation}
+Ak by výsledok mohol prezradiť informáciu o tajnom kľúči, pokus sa zahodí a
+opakuje s novým $\mathbf{y}$ (v angl. rejection sampling). Príjemca podpisu,
+napríklad nástenka pri prijatí hlasu, skontroluje, že $\mathbf{z}$ má dostatočne malé koeficienty, a vypočíta
+$\mathbf{A} \cdot \mathbf{z} - c \cdot \mathbf{t}
+= \mathbf{w} - c \cdot \mathbf{s}_2$. Súčin $c \cdot \mathbf{s}_2$ je malý,
+takže horné bity $\mathbf{w}$ sa dajú obnoviť pomocou nápovedy pribalenej k
+podpisu. Podpis platí, ak z nich a zo správy vyjde rovnaká výzva.
+
+% ============================================================================
+\section{Schéma záväzkov - BDLOP}
+\label{sec:bdlop_teoria}
+
+Kryptografickým záväzkom sa odosielateľ viaže k hodnote, ktorú zatiaľ nechce
+prezradiť. Zverejní iba záväzok, ktorý neskôr otvorí predložením hodnoty a
+náhodnosti, a ktokoľvek môže výpočet zopakovať. Od záväzku požadujeme dve
+vlastnosti. Utajenie (v angl. hiding) znamená, že zo záväzku sa nedá zistiť
+ukrytá hodnota. Viazanie (v angl. binding) znamená, že k zverejnenému záväzku
+nie je možné predložiť inú hodnotu. Obe vlastnosti spĺňa mriežková schéma
+\acrfull{bdlop}~\cite{baum2018bdlop}, ktorá je zároveň aditívne homomorfná.
+
+\subsection{Konštrukcia záväzku}
+
+Pred voľbami sa vygeneruje verejná matica polynómov z okruhu $R_q$. Skladá sa
+z časti $\mathbf{A}_1 = (\mathbf{A}'_1, \mathbf{I}_6)$ so šiestimi riadkami a z
+časti $\mathbf{A}_2 = (\mathbf{A}'_2, 1, 0, \dots, 0)$ s jedným riadkom, kde
+$\mathbf{I}_6$ je jednotková matica a náhodné sú iba bloky $\mathbf{A}'_1$
+rozmeru $6 \times 7$ a $\mathbf{A}'_2$ rozmeru $1 \times 6$. Schéma nemá žiadny
+tajný kľúč. Záväzok k hodnote $x \in R_q$, v našom prípade k podielu hlasu, je
+\begin{equation}
+    \mathrm{Com}(x, \mathbf{r})
+    = \begin{pmatrix} \mathbf{t}_1 \\ t_2 \end{pmatrix}
+    = \begin{pmatrix} \mathbf{A}_1 \\ \mathbf{A}_2 \end{pmatrix}
+    \cdot \mathbf{r} + \begin{pmatrix} \mathbf{0} \\ x \end{pmatrix},
+\end{equation}
+kde $\mathbf{r} \in R_q^{13}$ je tajný maskovací vektor s koeficientmi z
+množiny $\{-1, 0, 1\}$. Záväzok tvorí sedem polynómov, teda
+$7 \cdot 486 = 3402$ prvkov poľa, čo je približne $27$~kB.
+
+Utajenie je založené na probléme Module-LWE. Súčin s maskovacím vektorom je bez
+znalosti $\mathbf{r}$ nerozlíšiteľný od náhodného vektora, čím zostáva hodnota
+$x$ pripočítaná v $t_2$ skrytá. Viazanie vychádza z problému Module-SIS. Dve
+rôzne otvorenia $(x, \mathbf{r})$ a $(x', \mathbf{r}')$ toho istého záväzku
+dávajú $\mathbf{A}_1 \cdot (\mathbf{r} - \mathbf{r}') \equiv \mathbf{0}$.
+Rozdiel $\mathbf{r} - \mathbf{r}'$ musí byť nenulový, inak by sa zhodovali aj
+$x$ a $x'$. Pri krátkych $\mathbf{r}$ a $\mathbf{r}'$ teda ide o riešenie
+problému SIS. Autori protokolu odhadujú pre použité parametre postkvantovú
+bezpečnosť $150$ bitov v čase a $100$ bitov v pamäti~\cite{pqkryvos2026}.
+
+Obe úvahy platia iba pre krátke $\mathbf{r}$, pretože bez obmedzenia
+koeficientov by sa k ľubovoľnej hodnote dalo dopočítať falošné otvorenie. Z
+tohto dôvodu sa rozsah kontroluje v každej fáze volieb. Autorita pri otvorení
+obálky prijme pre jeden podiel iba koeficienty z $[-1, 1]$, obvod
+\texttt{ballot} overuje pre súčet troch podielov rozsah $[-3, 3]$ a obvod
+\texttt{result} pre súčet celých volieb hranicu odvodenú z počtu voličov,
+najviac $[-3000, 3000]$ pri $1000$ voličoch.
+
+Výpočet záväzku je lineárny, takže pre ľubovoľné dva záväzky platí
+\begin{equation}
+    \mathrm{Com}(x_1, \mathbf{r}_1) + \mathrm{Com}(x_2, \mathbf{r}_2)
+    = \mathrm{Com}(x_1 + x_2, \mathbf{r}_1 + \mathbf{r}_2).
+\end{equation}
+Záväzky na nástenke tak možno sčítať bez otvárania hlasov a výsledok volieb sa
+overuje voči jedinému súhrnnému záväzku.
+
+\subsection{Príklad výpočtu záväzku}
+
+Zmenšená schéma počíta modulo $17$, namiesto polynómov má čísla a v každej časti
+matice jeden riadok, $\mathbf{A}_1 = (3, 7, 1)$ a $\mathbf{A}_2 = (6, 2, 1)$.
+Záväzok je dvojica $t_1 = \mathbf{A}_1 \cdot \mathbf{r}$,
+$t_2 = \mathbf{A}_2 \cdot \mathbf{r} + x$. Pre $x = 4$ a
+$\mathbf{r} = (1, 0, -1)$ vyjde $t_1 = 3 - 1 = 2$ a $t_2 = 6 - 1 + 4 = 9$.
+Tabuľka~\ref{tab:priklad_bdlop} ukazuje tento záväzok, druhý záväzok a ich
+súčet.
+
+\begin{table}[!htbp]
     \centering
-    \resizebox{\textwidth}{!}{%
-    \begin{tikzpicture}
-        \node[pqbox, minimum width=4.5cm] (matA)
-            {\textbf{Verejná matica $\mathbf{A}$}\\{\footnotesize $\mathbf{A}_1$ ($6 \times 13$), $\mathbf{A}_2$ ($1 \times 13$)}};
-        \node[pqbox, minimum width=4.5cm, below=0.8cm of matA] (vecR)
-            {\textbf{Tajné maskovanie $\mathbf{r}$}\\{\footnotesize 13 polynómov, koef. $\in \{-1,0,1\}$}};
-        \node[pqbox, minimum width=4.5cm, below=0.8cm of vecR] (msgX)
-            {\textbf{Podiel hlasu $x$}\\{\footnotesize 1 polynóm ($486$ koef.)}};
+    \footnotesize
+    \caption{Zmenšené záväzky BDLOP nad modulom $17$ a ich súčet.}
+    \label{tab:priklad_bdlop}
+    \begin{tabular}{@{}lllll@{}}
+        \toprule
+        \textbf{Záväzok} & \textbf{Hodnota $x$} & \textbf{Náhodnosť
+            $\mathbf{r}$} & $t_1$ & $t_2$ \\
+        \midrule
+        Prvý podiel & $4$ & $(1, 0, -1)$ & $2$ & $9$ \\
+        Druhý podiel & $9$ & $(0, 1, 1)$ & $8$ & $12$ \\
+        \midrule
+        Súčet & $13$ & $(1, 1, 0)$ & $10$ & $21 \equiv 4$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
-        \node[pqbox, minimum width=4.0cm, right=2.0cm of matA, yshift=-0.25cm] (t1)
-            {$\mathbf{t}_1 = \mathbf{A}_1 \cdot \mathbf{r}$\\{\footnotesize prvých 6 polynómov}};
-        \node[pqbox, minimum width=4.0cm, right=2.0cm of msgX, yshift=0.25cm] (t2)
-            {$t_2 = \mathbf{A}_2 \cdot \mathbf{r} + x$\\{\footnotesize 7. polynóm (ukrytý hlas)}};
-
-        \node[pqbox, minimum width=4.0cm, right=1.3cm of t1] (bind)
-            {\textbf{Viazanie (\emph{binding})}\\{\footnotesize problém Module-SIS}\\{\footnotesize vyžaduje malé $\mathbf{r}$}};
-        \node[pqbox, minimum width=4.0cm, right=1.3cm of t2] (hide)
-            {\textbf{Utajenie (\emph{hiding})}\\{\footnotesize problém Module-LWE}\\{\footnotesize maskuje podiel $x$}};
-
-        \coordinate (aSplit) at ($(matA.east)+(0.6,0)$);
-        \draw[line width=0.65pt] (matA.east) -- (aSplit);
-        \fill (aSplit) circle (1.4pt);
-        \draw[pqarr] (aSplit) |- ([yshift=0.25cm]t1.west);
-        \draw[pqarr] (aSplit) |- ([yshift=0.28cm]t2.west);
-
-        \coordinate (rSplit) at ($(vecR.east)+(1.2,0)$);
-        \draw[line width=0.65pt, preaction={draw=white, line width=2.8pt}] (vecR.east) -- (rSplit);
-        \fill (rSplit) circle (1.4pt);
-        \draw[pqarr] (rSplit) |- ([yshift=-0.25cm]t1.west);
-        \draw[pqarr] (rSplit) |- (t2.west);
-
-        \draw[pqarr] (msgX.east) -| ($(t2.west)+(-0.45,-0.28)$) -- ([yshift=-0.28cm]t2.west);
-
-        \draw[pqdarr] (t1.east) -- (bind.west);
-        \draw[pqdarr] (t2.east) -- (hide.west);
-    \end{tikzpicture}%
-    }
-    \caption{Štruktúra mriežkového záväzku BDLOP a väzba jeho častí na problémy Module-SIS a Module-LWE.}
-    \label{fig:bdlop_schema}
-\end{figure}
-
-Bezpečnosť schémy BDLOP priamo vyplýva z oboch mriežkových problémov:
-\begin{itemize}
-    \item \textbf{Utajenie (Module-LWE):} Súčin $\mathbf{A} \cdot \mathbf{r}$ je pre pozorovateľa bez znalosti $\mathbf{r}$ nerozlíšiteľný od rovnomerne náhodného vektora. Pripočítanie hlasu $x$ v siedmom polynóme $t_2$ preto neprezradí žiadnu informáciu o obsahu hlasu.
-    \item \textbf{Viazanie (Module-SIS):} Keby útočník našiel dva rôzne hlasy $(x, \mathbf{r})$ a $(x', \mathbf{r}')$ s rovnakým záväzkom, odčítaním prvých šiestich rovníc by dostal $\mathbf{A}_1 \cdot (\mathbf{r} - \mathbf{r}') \equiv \mathbf{0}$. Ak sú oba vektory $\mathbf{r}$ a $\mathbf{r}'$ krátke, ich rozdiel je krátke nenulové riešenie problému Module-SIS.
-    \item \textbf{Kontrola rozsahu $\mathbf{r}$:} Záväzok má iba 7 rovníc, ale maskovací vektor $\mathbf{r}$ obsahuje 13 neznámych polynómov. Bez obmedzenia veľkosti koeficientov by útočník ľahko dopočítal veľké falošné $\mathbf{r}'$ k ľubovoľnému výsledku. Obvody Ligero preto v každej fáze overujú povolený rozsah koeficientov: $[-1, 1]$ pre jeden podiel, $[-3, 3]$ pre súčet troch podielov jedného hlasu a $[-3000, 3000]$ pre súčet celých volieb (najviac $1000$ hlasov).
-\end{itemize}
-
-\subsection{Homomorfné sčítanie}
-
-Keďže pri výpočte záväzku používame iba lineárne operácie (sčítanie a násobenie pevnou maticou $\mathbf{A}$), platí pre ľubovoľné dva záväzky homomorfné sčítanie:
-\begin{equation}
-    \mathrm{Com}(x_1, \mathbf{r}_1) + \mathrm{Com}(x_2, \mathbf{r}_2) = \mathrm{Com}(x_1 + x_2, \mathbf{r}_1 + \mathbf{r}_2).
-\end{equation}
-Vďaka tomu možno záväzky na verejnej nástenke sčítať bez otvárania jednotlivých hlasov a výsledok volieb overiť jediným súhrnným záväzkom. Konkrétnu softvérovú realizáciu násobenia polynómov s redukciou~\eqref{eq:phi729} a optimalizáciu v obvodoch opisujeme v Kapitole~\ref{chap:pqkryvos}.
+Priamy výpočet pre hodnotu $13$ s náhodnosťou $(1, 1, 0)$ dáva tú istú dvojicu
+$(10, 4)$. Kontrolu rozsahu ilustruje pokus otvoriť prvý záväzok ako $x = 5$ s
+náhodnosťou $(0, 3, -2)$. Rovnosti $t_1 = 21 - 2 \equiv 2$ a $t_2 = 6 - 2 + 5 =
+9$ platia, koeficienty $3$ a $-2$ však ležia mimo $[-1, 1]$ a otvorenie sa
+odmietne.

@@ -2,11 +2,16 @@
 
 \chapter{Štruktúra projektu PQKryvos}\label{app:structure}
 
-Druhá príloha dopĺňa modulový prehľad prvej kapitoly (Tabuľka~\ref{tab:moduly}) o presné adresárové usporiadanie zdrojových kódov, skriptov \texttt{CMake}, obvodov Circom a dokazovacej knižnice v repozitári \texttt{pqkryvos\_voting\_system} (verejne ako \texttt{pqkryvos\_dp\_2026}):
+Táto príloha zobrazuje, ako sú usporiadané súbory v repozitári
+\texttt{pqkryvos\_\allowbreak voting\_system}. Verejne je dostupný pod názvom
+\texttt{pqkryvos\_dp\_2026}. Dopĺňa tak prehľad modulov
+z Kapitoly~\ref{chap:pqkryvos} (viď. Tabuľku~\ref{tab:moduly}) o~súbory na
+zostavenie, obvody v jazyku Circom a dokazovaciu knižnicu.
 
 {\small
 \dirtree{%
 .1 pqkryvos\_voting\_system/.
+.2 .clang-format, .editorconfig, .gitattributes, .gitignore.
 .2 CMakeLists.txt, Makefile, README.md.
 .2 cmake/.
 .3 embed\_circuits.cmake, utf8.manifest, utf8.rc.
@@ -25,14 +30,28 @@ Druhá príloha dopĺňa modulový prehľad prvej kapitoly (Tabuľka~\ref{tab:mo
 .3 win\_vsnprintf.c.
 .2 libs/.
 .3 circuits/.
-.4 circomlib/.
+.4 circomlib/circuits/.
+.5 aliascheck.circom, binsum.circom, bitify.circom.
+.5 comparators.circom, compconstant.circom.
 .4 field\_transform.circom.
 .4 mlkem\_decryption.circom.
 .4 pqkryvos.circom.
-.3 headers/ (json.hpp).
-.3 libiop/ (libff/, libfqfft/, libiop/).
-.2 docs/.
+.3 headers/.
+.4 json.hpp.
+.3 libiop/.
+.4 libff/, libfqfft/, libiop/.
+.4 LICENSE, LIBFF\_LICENSE, LIBFQFFT\_LICENSE.
+.4 UPSTREAM\_PQKRYVOS\_LICENSE.
 }
 }
 
-Zobrazené členenie oddeľuje aplikačné jadro v C++20 (\texttt{src/}) od skriptov zostavenia (\texttt{cmake/}) a vnoreného matematického základu (\texttt{libs/}); jedinou externou závislosťou zostáva OpenSSL~$\ge 3.5$ a priečinok \texttt{docs/} patrí sprievodnej dokumentácii.
+Zdrojové kódy samotnej aplikácie v jazyku C++20 sa nachádzajú v priečinku
+\texttt{src/}. Skript \texttt{embed\_circuits.cmake} pri zostavení vloží osem
+súborov s obvodmi do hlavičkového súboru \texttt{embedded\_circuits.h}, takže
+výsledný program ich nemusí hľadať na disku. Súbory \texttt{utf8.rc}
+a~\texttt{utf8.manifest} sa použijú iba pri zostavení vo Windowse iným
+prekladačom ako MinGW, kým \texttt{win\_vsnprintf.c} sa prekladá iba
+s~MinGW. Priečinok \texttt{libs/} obsahuje prevzaté súčasti aj naše obvody,
+pričom jedinou externou knižnicou, ktorú treba doinštalovať, je OpenSSL vo
+verzii $3.5$ alebo novšej. Priečinok \texttt{build/} v strome neuvádzame,
+keďže vzniká až pri zostavení.

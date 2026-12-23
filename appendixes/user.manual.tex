@@ -1,192 +1,555 @@
 \chapter{Používateľská príručka k volebnému systému}
 \label{app:user.manual}
 
-Prvá príloha dopĺňa implementačnú časť prvej kapitoly o presný postup prípravy prostredia, zostavenia samostatnej aplikácie (\texttt{build/pqkryvos} v systéme Linux, prípadne \texttt{build\textbackslash pqkryvos.exe} v systéme Windows) a obsluhy volebného systému z interaktívnej ponuky aj z príkazového riadka. Aplikácia pracuje pre voliteľný počet kandidátov v rozsahu $2 \le M \le 486$ s voľbou skrytých (\texttt{hidden}) alebo verejných (\texttt{public}) počtov hlasov, pričom všetky terminálové výpisy aj prepínače sú pre jednotnú čitateľnosť naprieč platformami navrhnuté bez diakritiky. Postup v tejto prílohe zodpovedá skutočnému usporiadaniu súborov v repozitári a zostaveniam, ktoré sme overili v distribúcii Ubuntu (WSL~2) aj v čistom študijnom virtuálnom stroji \texttt{BPS\_BIKS\_new}.
+Táto príloha obsahuje návod na zostavenie a použitie volebného systému,
+ktorého implementáciu opisuje Kapitola~\ref{chap:pqkryvos}. Celý systém tvorí
+jeden spustiteľný súbor, v Linuxe \texttt{build/pqkryvos} a~vo Windowse
+\texttt{build\textbackslash pqkryvos.exe}. Ovládať ho vieme cez interaktívnu
+ponuku aj prepínačmi z príkazového riadka. Voľby môžu mať od $2$ do $486$
+kandidátov. Pri režime \texttt{public} sa zverejnia presné počty hlasov, pri
+režime \texttt{hidden} ostávajú skryté.
+
+Program vypisuje všetky texty bez diakritiky, aby boli rovnako čitateľné na
+oboch platformách. Uvedené postupy sme overili v distribúcii Ubuntu vo
+\acrshort{wsl}~2 a v čistom študijnom virtuálnom stroji
+\texttt{BPS\_BIKS\_new}.
 
 \section{Požadované nástroje, knižnice a preklad}
 
-Na rozdiel od skorších prototypov s viacerými externými knižnicami využíva výsledná verzia systému jedinú externú knižničnú závislosť, ktorou je dynamicky linkovaný \textbf{OpenSSL} vo verzii $3.5$ alebo novšej~\cite{openssl_docs}. Natívne rozhranie EVP tejto verzie zabezpečuje kryptografické operácie \acrshort{ml-kem}-768 vrátane deterministickej enkapsulácie (\texttt{OSSL\_KEM\_PARAM\_IKME}), podpisy \acrshort{ml-dsa}-65, symetrické šifrovanie \acrshort{aes}-256-\acrshort{gcm}, hašovacie funkcie \acrshort{sha}-512 a BLAKE2b, generátor \texttt{RAND\_bytes} aj postkvantový transport \acrshort{tls}~1.3. Zvyšné komponenty -- hlavičková knižnica \texttt{nlohmann/json} (\texttt{libs/headers/json.hpp}), šablóny aritmetických obvodov s \texttt{circomlib} (\texttt{libs/circuits/}) a zredukované dokazovacie jadro \texttt{libiop} (\texttt{libs/libiop/}) -- sú uložené priamo v repozitári, vďaka čomu zostavenie nevyžaduje inicializáciu submodulov ani sťahovanie závislostí cez \texttt{FetchContent}. Prehľad požiadaviek pre obe podporované platformy sumarizuje Tabuľka~\ref{tab:nastroje}.
+Na zostavenie potrebujeme prekladač C++20 s podporou \acrshort{openmp},
+nástroj CMake a knižnicu OpenSSL vo verzii $3.5$ alebo
+novšej~\cite{openssl_docs}. Na rozdiel od skorších prototypov, ktoré používali
+viacero externých knižníc, je OpenSSL jediná a linkuje sa dynamicky. Cez jej
+rozhranie EVP program volá \acrshort{ml-kem}-768 (aj s deterministickou
+enkapsuláciou cez \texttt{OSSL\_KEM\_PARAM\_IKME}), podpisy
+\acrshort{ml-dsa}-65, šifru \acrshort{aes}-256-\acrshort{gcm}, hashovacie
+funkcie \acrshort{sha}-512 a BLAKE2b, generátor \texttt{RAND\_bytes}
+a~postkvantový protokol \acrshort{tls}~1.3.
+
+Ostatné súčasti sú uložené priamo v repozitári. Ide o hlavičkovú knižnicu
+\texttt{nlohmann/json} (\texttt{libs/headers/json.hpp}), obvody so šablónami
+z \texttt{circomlib} (\texttt{libs/circuits/}) a zmenšené dokazovacie jadro
+\texttt{libiop} (\texttt{libs/libiop/}). Pri zostavení preto nemusíme
+inicializovať submoduly ani nič sťahovať cez \texttt{FetchContent}. Nástroje
+pre obe platformy sú zhrnuté v Tabuľke~\ref{tab:nastroje}.
 
 \begin{table}[htbp]
     \centering
     \footnotesize
-    \caption{Prehľad nástrojov a jedinej externej knižnice použitých pri overenom zostavení aplikácie.}
+    \caption{Prehľad nástrojov a jedinej externej knižnice použitých pri
+        overenom zostavení aplikácie.}
     \label{tab:nastroje}
-    \begin{tabular}{@{}p{3.9cm}p{4.7cm}p{5.0cm}@{}}
+    \begin{tabular}{@{}
+        >{\raggedright\arraybackslash}p{3.9cm}
+        >{\raggedright\arraybackslash}p{4.7cm}
+        >{\raggedright\arraybackslash}p{5.0cm}@{}}
         \toprule
-        \textbf{Nástroj / Knižnica\newline(použitá / min. verzia)} & \textbf{Linux / WSL 2 (Ubuntu)} & \textbf{Windows 11 / \texttt{BPS\_BIKS\_new}} \\
+        \textbf{Nástroj / Knižnica\newline(použitá / min. verzia)} &
+        \textbf{Linux / WSL 2 (Ubuntu)} &
+        \textbf{Windows 11 / \texttt{BPS\_BIKS\_new}} \\
         \midrule
-        Prekladač C++20 + \acrshort{openmp}\newline(GCC 15.2 / 14.2, min. GCC 14) & \texttt{g++} (14+), \texttt{build-essential} & MinGW-w64 / WinLibs UCRT (\texttt{C:\textbackslash MINGW\textbackslash BIN\textbackslash g++.exe}, 14.2.0) \\
+        Prekladač C++20 + \acrshort{openmp}\newline
+        (GCC 15.2 / 14.2, min. GCC 14) &
+        \texttt{g++} (14+), \texttt{build-essential} &
+        MinGW-w64 / WinLibs UCRT
+        (\texttt{C:\textbackslash MINGW\textbackslash BIN\textbackslash
+        g++.exe}, 14.2.0) \\
         \addlinespace[2pt]
-        Zostavovacie nástroje\newline(CMake 3.28+ / 3.30.2, min. 3.20) & \texttt{cmake}, \texttt{make} & CMake (3.30.2), Ninja (1.12.1) v priečinku \texttt{C:\textbackslash MINGW\textbackslash BIN} \\
+        Zostavovacie nástroje\newline
+        (CMake 3.28+ / 3.30.2, min. 3.20) &
+        \texttt{cmake}, \texttt{make} &
+        CMake (3.30.2), Ninja (1.12.1) v priečinku
+        \texttt{C:\textbackslash MINGW\textbackslash BIN} \\
         \addlinespace[2pt]
-        Kryptografická knižnica\newline(OpenSSL 3.5.5 / 4.1.1, min. 3.5) & \texttt{libssl-dev} (dynamické \texttt{libssl.so.3}, \texttt{libcrypto.so.3}) alebo lokálny OpenSSL & Oficiálny balík \texttt{OpenSSL-x64-hybridCRT-4.1.1.msi} (dynamické DLL) \\
+        Kryptografická knižnica\newline
+        (OpenSSL 3.5.5 / 4.1.1, min. 3.5) &
+        \texttt{libssl-dev} (dynamické \texttt{libssl.so.3},
+        \texttt{libcrypto.so.3}) alebo lokálny OpenSSL &
+        Oficiálny balík \texttt{OpenSSL-x64-hybridCRT-4.1.1.msi}
+        (dynamické DLL) \\
         \addlinespace[2pt]
-        Kompilátor obvodov\newline(Circom 2.2.3, min. 2.2.3) & \texttt{circom-linux-amd64} (\texttt{/usr/local/bin/circom}) & \texttt{circom-windows-amd64.exe} (\texttt{C:\textbackslash MINGW\textbackslash bin\textbackslash circom.exe}) \\
+        Kompilátor obvodov\newline
+        (Circom 2.2.3, min. 2.2.3) &
+        \texttt{circom-linux-amd64}
+        (\texttt{/usr/local/bin/circom}) &
+        \texttt{circom-windows-amd64.exe}
+        (\texttt{C:\textbackslash MINGW\textbackslash bin\textbackslash
+        circom.exe}) \\
         \addlinespace[2pt]
-        Integrované komponenty\newline(\texttt{nlohmann/json}, \texttt{libiop}) & priamo v repozitári (\texttt{libs/}) & priamo v repozitári (\texttt{libs/}) \\
+        Integrované komponenty\newline
+        (\texttt{nlohmann/json}, \texttt{libiop}) &
+        priamo v repozitári (\texttt{libs/}) &
+        priamo v repozitári (\texttt{libs/}) \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-Pred spustením konfigurácie v priečinku projektu je vhodné príkazom \texttt{openssl version} preveriť verziu dostupnej knižnice v systéme. Konfiguračný skript \texttt{CMakeLists.txt} vyžaduje príkazom \texttt{find\_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto SSL)} vývojové hlavičky a dynamické knižnice vo verzii minimálne $3.5$; ak systém disponuje len staršou verziou, CMake konfiguráciu zastaví skôr, než by preklad zlyhal na chýbajúcich postkvantových symboloch. Kompilátor \texttt{circom} nie je pri samotnom preklade programu potrebný, pretože zdrojové texty obvodov sú zakompilované do aplikácie, avšak aplikácia ho volá za behu pri príprave nových volieb (\texttt{--setup} alebo \texttt{--demo}).
+Ako prvé si príkazom \texttt{openssl version} zistíme, akú verziu knižnice
+systém obsahuje. Skript \texttt{CMakeLists.txt} ju vyžaduje príkazom
+\texttt{find\_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto SSL)}. Ak nájde
+iba staršiu verziu, konfigurácia sa zastaví ešte pred prekladom, ktorý by inak
+zlyhal na chýbajúcich postkvantových funkciách.
+
+Kompilátor \texttt{circom} na preklad programu nepotrebujeme, keďže zdrojové
+texty obvodov sú už vložené v aplikácii. Program ho však spúšťa pri príprave
+nových volieb, teda pri \texttt{--setup}, \texttt{--demo} a pri rovnakých
+voľbách v ponuke. Hľadá ho podľa premennej \texttt{PQVOTE\_CIRCOM\_BIN},
+inak v~ceste \texttt{PATH} a v Linuxe ešte v priečinku
+\texttt{\textasciitilde/.cargo/bin}.
 
 \subsection{Preklad v systéme Linux a WSL 2 (Ubuntu)}
 
-V linuxovom prostredí závisí príprava prostredia od toho, či distribúcia už obsahuje systémový balík OpenSSL vo verzii $3.5$ alebo novšej:
+Postup v Linuxe závisí od toho, či distribúcia už obsahuje OpenSSL vo verzii
+$3.5$ alebo novšej.
 
-\begin{itemize}
-    \item \textbf{Prípad A -- knižnica OpenSSL $\ge 3.5$ je už v systéme nainštalovaná:} Ak príkaz \texttt{openssl version} vypíše verziu $3.5$ alebo vyššiu (v našom testovanom prostredí Ubuntu/WSL~2 išlo o OpenSSL~3.5.5), stačí doinštalovať základné prekladové nástroje a vývojové hlavičky knižnice OpenSSL prostredníctvom systémového správcu balíkov:
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+Ak je \textbf{vhodný OpenSSL už v systéme}, teda \texttt{openssl version} vypíše verziu $3.5$ alebo vyššiu (v našom prostredí
+Ubuntu vo \acrshort{wsl}~2 to bola verzia~3.5.5), stačí doinštalovať
+prekladové nástroje a vývojové hlavičky knižnice.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 sudo apt update
-sudo apt install build-essential cmake g++ libssl-dev
+sudo apt install build-essential cmake ninja-build g++ libssl-dev
 \end{lstlisting}
-    Kompilátor obvodov \textbf{Circom~2.2.3} (binárku \texttt{circom-linux-amd64} z oficiálnych vydaní projektu \texttt{iden3/circom}\footnote{\url{https://github.com/iden3/circom/releases/tag/v2.2.3}}) sa následne označí ako spustiteľný a umiestni do cesty \texttt{PATH} (prípadne sa jeho umiestnenie zadá premennou prostredia \texttt{PQVOTE\_CIRCOM\_BIN}):
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+
+Potom si z vydaní projektu
+\texttt{iden3/circom}%
+\footnote{\url{https://github.com/iden3/circom/releases/tag/v2.2.3}}
+stiahneme súbor \texttt{circom-linux-amd64} vo verzii~2.2.3. Nastavíme mu
+právo na spustenie, presunieme ho do priečinka z~cesty \texttt{PATH}
+a~skontrolujeme, či sa hlási.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 chmod +x circom-linux-amd64
 sudo mv circom-linux-amd64 /usr/local/bin/circom
 circom --version
 \end{lstlisting}
-    Samotný preklad v koreňovom priečinku projektu zabezpečí jediný príkaz \texttt{make JOBS=4}, ktorý v dočasnom pracovnom podpriečinku \texttt{build/.work} nakonfiguruje vydanie \texttt{Release}, preloží aplikáciu na štyroch vláknach, skopíruje hotovú binárku do \texttt{build/pqkryvos} a pracovné medzisúbory vymaže.
 
-    \item \textbf{Prípad B -- knižnica OpenSSL $\ge 3.5$ v systéme zatiaľ chýba:} V staršej distribúcii (s verziou pod $3.5$) nemožno na zostavenie použiť systémový balík \texttt{libssl-dev}. Aby nedošlo k prepísaniu knižníc, od ktorých závisia ostatné programy operačného systému, zdrojový kód OpenSSL ($\ge 3.5$) z oficiálnych vydaní\footnote{\url{https://github.com/openssl/openssl/releases}} sa po rozbalení a nainštalovaní základných prekladových nástrojov (\texttt{build-essential}, \texttt{cmake}, \texttt{g++}, \texttt{perl}) preloží do izolovaného priečinka \texttt{/opt/openssl}:
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+Na samotný preklad spustíme v koreňovom priečinku projektu príkaz
+\texttt{make}. Ten v priečinku \texttt{build/.work} nakonfiguruje vydanie
+\texttt{Release}, preloží aplikáciu, skopíruje ju do \texttt{build/pqkryvos}
+a pracovné súbory zmaže. Ak je nainštalovaný nástroj Ninja, preklad prebieha
+v etapách a nepotrebuje viac ako $1\,\mathrm{GB}$ pamäte. Bez neho sa
+prekladajú najviac dva súbory naraz, čo sa dá zmeniť premennou
+\texttt{JOBS}, napríklad \texttt{make JOBS=4}. Na konci vypíše riadok
+\texttt{Built binary: build/pqkryvos}.
+
+Ak \textbf{vhodný OpenSSL v systéme chýba}, ide zvyčajne o staršiu distribúciu, ktorá ponúka v balíku \texttt{libssl-dev} verziu nižšiu ako
+$3.5$, ktorú použiť nevieme. Systémovú knižnicu neprepisujeme, pretože od nej
+závisia ďalšie programy. Namiesto toho si nainštalujeme balíky
+\texttt{build-essential}, \texttt{cmake}, \texttt{g++} a \texttt{perl},
+stiahneme zdrojové kódy
+OpenSSL\footnote{\url{https://github.com/openssl/openssl/releases}} a po
+rozbalení ich preložíme do samostatného priečinka \texttt{/opt/openssl}.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./Configure --prefix=/opt/openssl --openssldir=/opt/openssl shared
 make -j4
 sudo make install_sw
 \end{lstlisting}
-    Po doplnení kompilátora \texttt{circom} podľa prípadu~A sa súboru \texttt{Makefile} odovzdá koreňová cesta k novej inštalácii pomocou premennej \texttt{OPENSSL\_ROOT\_DIR}. Keďže výsledná binárka používa dynamické linkovanie, pred jej spustením sa musí dynamickému linkeru sprístupniť aj knižničný priečinok lokálneho OpenSSL:
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+
+Kompilátor \texttt{circom} doplníme rovnako ako v prípade~A. Cestu k novej
+knižnici odovzdáme súboru \texttt{Makefile} v premennej
+\texttt{OPENSSL\_ROOT\_DIR}. Keďže program linkuje knižnicu dynamicky, pred
+spustením ukážeme dynamickému linkeru aj priečinok s lokálnym OpenSSL.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 make JOBS=4 OPENSSL_ROOT_DIR=/opt/openssl
 export LD_LIBRARY_PATH=/opt/openssl/lib64:$LD_LIBRARY_PATH
 \end{lstlisting}
-    Pri trvalom nasadení možno cestu \texttt{/opt/openssl/lib64} zapísať do konfiguračného súboru v \texttt{/etc/ld.so.conf.d/} a obnoviť vyrovnávaciu pamäť príkazom \texttt{sudo ldconfig}.
-\end{itemize}
 
-V našom testovacom prostredí Ubuntu s kompilátorom GCC~15.2.0 a dynamickou knižnicou OpenSSL~3.5.5 vznikol po čistom preklade (\texttt{make clean \&\& make JOBS=4}) súbor \texttt{build/pqkryvos} s veľkosťou $1\,231\,272\,\mathrm{B}$ (približne $1{,}2\,\mathrm{MiB}$). Kontrolou importovaných závislostí príkazom \texttt{ldd build/pqkryvos} sme overili dynamické napojenie na systémové knižnice \texttt{libssl.so.3}, \texttt{libcrypto.so.3} a \texttt{libgomp.so.1} bez väzieb na \texttt{liboqs}, \texttt{libsodium} či \texttt{GMP}. Na inom linuxovom stroji potom bez inštalácie vývojových balíkov postačujú behové knižnice \texttt{libssl3} a \texttt{libgomp1} (a \texttt{circom} v prípade vytvárania nových volieb). Ak sa binárka prenáša na starší typ procesora než na tom, kde vznikla, je vhodné pri konfigurácii pridať voľbu \texttt{-DPQVOTE\_PORTABLE=ON}, ktorá vypne optimalizáciu \texttt{-march=native}.
+Premenná nastavená príkazom \texttt{export} platí iba v aktuálnom termináli.
+Pri trvalom nasadení možno cestu \texttt{/opt/openssl/lib64} zapísať do
+súboru v priečinku \texttt{/etc/ld.so.conf.d/} a spustiť
+\texttt{sudo ldconfig}.
+
+Pri \textbf{kontrole výsledku} sme zistili, že v našom prostredí s GCC~15.2.0 a OpenSSL~3.5.5 vznikol po čistom preklade
+(\texttt{make clean \&\& make JOBS=4}) súbor \texttt{build/pqkryvos}
+s~veľkosťou $1\,231\,272\,\mathrm{B}$, čo je približne $1{,}2\,\mathrm{MiB}$.
+Príkazom \texttt{ldd build/pqkryvos} sme overili, že sa dynamicky pripája ku
+knižniciam \texttt{libssl.so.3}, \texttt{libcrypto.so.3}
+a~\texttt{libgomp.so.1}. Knižnice \texttt{liboqs}, \texttt{libsodium} ani
+\texttt{GMP} v~zozname nie sú.
+
+Na inom počítači s Linuxom už vývojové balíky netreba. Stačia behové knižnice
+\texttt{libssl3} a \texttt{libgomp1} a pri zakladaní nových volieb aj
+\texttt{circom}. Prekladá sa predvolene s voľbou \texttt{-march=native}.
+Ak má program bežať na staršom procesore, ako je ten, na ktorom vznikol,
+vypneme ju prepínačom \texttt{-DPQVOTE\_PORTABLE=ON}. Súbor \texttt{Makefile}
+tento prepínač neprijíma, preto ho zadáme priamo nástroju CMake.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPQVOTE_PORTABLE=ON
+cmake --build build -j4
+\end{lstlisting}
 
 \subsection{Preklad v systéme Windows 11 a v obraze BPS\_BIKS\_new}
 
-Študijný obraz virtuálneho stroja \textbf{\texttt{BPS\_BIKS\_new}} (Windows~11~24H2) používaný na predmete Bezpečnosť v počítačových systémoch na FEI TUKE už obsahuje takmer celé zostavovacie prostredie. V priečinku \texttt{C:\textbackslash MINGW\textbackslash BIN} sú v základe pripravené prekladač \textbf{WinLibs GCC/G++ 14.2.0} (POSIX UCRT s podporou OpenMP~4.5), nástroj \textbf{CMake 3.30.2}, zostavovací systém \textbf{Ninja 1.12.1} a \textbf{GNU Make 4.4.1}; priečinok \texttt{C:\textbackslash GIT\textbackslash cmd} sprístupňuje klienta \textbf{Git} a na prácu v termináli slúži 64-bitový \textbf{Far Manager 3}. Mimo obrazu \texttt{BPS\_BIKS\_new}, teda v čistom systéme Windows~11, možno toto základné prostredie jednorazovo doplniť príkazom \texttt{winget install BrechtSanders.WinLibs.POSIX.UCRT Kitware.CMake Ninja-build.Ninja Git.Git}.
+Obraz virtuálneho stroja \texttt{BPS\_BIKS\_new} (Windows~11~24H2) sa používa
+na predmete Bezpečnosť v počítačových systémoch na FEI TUKE a väčšinu
+potrebných nástrojov už obsahuje. V priečinku
+\texttt{C:\textbackslash MINGW\textbackslash BIN} sa nachádza prekladač WinLibs
+GCC/G++ 14.2.0 (POSIX UCRT s podporou \acrshort{openmp}~4.5), CMake~3.30.2,
+Ninja~1.12.1 a GNU Make~4.4.1. Klient Git je v priečinku
+\texttt{C:\textbackslash GIT\textbackslash cmd} a ako terminál slúži 64-bitový
+Far Manager~3. V~čistom systéme Windows~11 bez tohto obrazu doplníme nástroje
+jedným príkazom.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+winget install BrechtSanders.WinLibs.POSIX.UCRT Kitware.CMake ^
+  Ninja-build.Ninja Git.Git
+\end{lstlisting}
 
-Pôvodne predinštalovaný OpenSSL v priečinku \texttt{C:\textbackslash OPENSSL} obrazu \texttt{BPS\_BIKS\_new} je vo verzii \textbf{3.3.1} (s prídavným modulom \texttt{oqsprovider.dll}), takže ešte neobsahuje natívnu podporu algoritmov ML-KEM-768 a ML-DSA-65 v jadre OpenSSL zavedenú vo verzii $3.5$. Aby sme používateľovi uľahčili zostavenie na oboch typoch pracovných staníc, postup rozlišuje dve situácie:
+Obraz má v priečinku \texttt{C:\textbackslash OPENSSL} predinštalovaný OpenSSL
+vo verzii~3.3.1 s modulom \texttt{oqsprovider.dll}. Táto verzia ešte nemá
+algoritmy \acrshort{ml-kem}-768 a \acrshort{ml-dsa}-65 priamo v jadre,
+keďže tie pribudli až vo verzii~3.5. Postup preto opäť rozdeľujeme na dva
+prípady.
 
-\begin{itemize}
-    \item \textbf{Prípad A -- knižnica OpenSSL $\ge 3.5$ je už v systéme Windows nainštalovaná:} Ak príkaz \texttt{openssl version} potvrdí dostupnosť verzie $3.5$ alebo novšej (napríklad \texttt{OpenSSL 4.1.1}), inštalácia knižnice sa nevykonáva. Overí sa len prítomnosť kompilátora \texttt{circom.exe} v ceste \texttt{PATH} (prípadne cez premennú \texttt{PQVOTE\_CIRCOM\_BIN}) a v priečinku repozitára prebehne konfigurácia aj zostavenie bez doplnkových prepínačov:
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+Ak je \textbf{vhodný OpenSSL už v systéme}, teda \texttt{openssl version} vypíše verziu $3.5$ alebo novšiu (napríklad
+\texttt{OpenSSL 4.1.1}), knižnicu neinštalujeme. Skontrolujeme už iba to, či
+je \texttt{circom.exe} v ceste \texttt{PATH} alebo v premennej
+\texttt{PQVOTE\_CIRCOM\_BIN}. V priečinku repozitára potom spustíme
+konfiguráciu a preklad.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 \end{lstlisting}
-    Konfiguračný skript \texttt{CMakeLists.txt} vo Windowse prednostne prehľadáva štandardné inštalačné cesty (\texttt{C:\textbackslash Program Files\textbackslash OpenSSL Library\textbackslash openssl-*}, \texttt{C:\textbackslash Program Files\textbackslash OpenSSL*} a \texttt{C:\textbackslash OpenSSL-*}) a zoradí ich podľa verzie od najnovšej, takže novšiu knižnicu uprednostní pred prípadnou staršou inštaláciou v \texttt{C:\textbackslash OPENSSL}. Ak je OpenSSL~$\ge 3.5$ umiestnený v neštandardnom adresári, CMake ho prevezme parametrom \texttt{-DOPENSSL\_ROOT\_DIR="<cesta>"} a pred spustením \texttt{pqkryvos.exe} sa priečinok \texttt{bin} danej inštalácie zaradí do premennej \texttt{PATH}.
 
-    \item \textbf{Prípad B -- knižnica OpenSSL $\ge 3.5$ zatiaľ nie je nainštalovaná (čistý obraz \texttt{BPS\_BIKS\_new}):} Z oficiálnych vydaní inštalátora OpenSSL Corporation\footnote{\url{https://github.com/openssl/installer/releases}} sa stiahne a nainštaluje balík \texttt{OpenSSL-x64-hybridCRT-4.1.1.msi}. Oficiálny inštalátor uloží súbory do \texttt{C:\textbackslash Program Files\textbackslash OpenSSL Library\textbackslash openssl-4.1} a sám zaradí svoj priečinok \texttt{bin} na začiatok systémovej premennej \texttt{PATH}, pričom pôvodný priečinok \texttt{C:\textbackslash OPENSSL} ostáva nedotknutý. V termináli možno tento krok spolu s pridaním \texttt{circom.exe} (verzia~2.2.3\footnote{\url{https://github.com/iden3/circom/releases/tag/v2.2.3}}) do už existujúcej cesty \texttt{C:\textbackslash MINGW\textbackslash bin} vykonať nasledujúcimi príkazmi:
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
-curl.exe -L -o %TEMP%\openssl-4.1.1.msi ^
+Ak cestu ku knižnici nezadáme, \texttt{CMakeLists.txt} ju vo Windowse hľadá
+najprv v priečinkoch podľa vzorov
+\texttt{C:\textbackslash Program Files\textbackslash OpenSSL
+Library\textbackslash openssl-*},
+\texttt{C:\textbackslash Program Files\textbackslash OpenSSL*}
+a~\texttt{C:\textbackslash OpenSSL-*}. Nájdené cesty zoradí zostupne podľa
+názvu a použije prvú, ktorá obsahuje hlavičkové súbory. V obraze tak dostane
+prednosť oficiálna inštalácia pred starou knižnicou
+v~\texttt{C:\textbackslash OPENSSL}. Knižnicu v inom priečinku odovzdáme
+parametrom \texttt{-DOPENSSL\_ROOT\_DIR="<cesta>"} a pred spustením
+\texttt{pqkryvos.exe} pridáme jej priečinok \texttt{bin} do premennej
+\texttt{PATH}.
+
+Ak \textbf{vhodný OpenSSL v systéme chýba}, ide o stav čistého obrazu \texttt{BPS\_BIKS\_new}. Potrebujeme inštalátor
+\texttt{OpenSSL-x64-hybridCRT-4.1.1.msi} z oficiálnych vydaní OpenSSL
+Corporation\footnote{\url{https://github.com/openssl/installer/releases}}
+a~súbor \texttt{circom.exe} vo
+verzii~2.2.3%
+\footnote{\url{https://github.com/iden3/circom/releases/tag/v2.2.3}}.
+Obe veci stiahneme a nainštalujeme z terminálu spusteného s právami správcu.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+curl.exe -L -o "%TEMP%\openssl-4.1.1.msi" ^
   https://github.com/openssl/installer/releases/download/4.1.1/OpenSSL-x64-hybridCRT-4.1.1.msi
-msiexec /i %TEMP%\openssl-4.1.1.msi /qn /norestart
+msiexec /i "%TEMP%\openssl-4.1.1.msi" /qn /norestart
 
 curl.exe -L -o C:\MINGW\bin\circom.exe ^
   https://github.com/iden3/circom/releases/download/v2.2.3/circom-windows-amd64.exe
 \end{lstlisting}
-    Po úprave systémovej premennej \texttt{PATH} je potrebné otvoriť novú reláciu terminálu alebo \textbf{Far Manager~3} v priečinku projektu (napríklad \texttt{C:\textbackslash pqkryvos}), aby proces načítal aktuálne prostredie, a následne spustiť rovnaké príkazy \texttt{cmake} a \texttt{Ninja} ako v prípade~A.
-\end{itemize}
 
-Reálny priebeh konfigurácie a prekladu sme overili v klone čistého obrazu \texttt{BPS\_BIKS\_new} priamo v prostredí Far Manager~3 (Obrázok~\ref{fig:screen_build}). Zvýraznený blok~(1) na snímke potvrdzuje, že CMake~3.30.2 identifikoval prekladač GNU~14.2.0, automaticky našiel dynamickú knižnicu OpenSSL~4.1.1 (\texttt{C:/Program Files/OpenSSL Library/openssl-4.1/lib/libcrypto.lib}) namiesto staršej verzie~3.3.1 a aktivoval OpenMP~4.5. Blok~(2) dokumentuje ukončenie prekladu cez Ninja (\texttt{[27/27]}) s výsledným spustiteľným súborom \texttt{build\textbackslash pqkryvos.exe} s veľkosťou $1\,399\,808\,\mathrm{B}$ ($1{,}33\,\mathrm{MiB}$). Blok~(3) zobrazuje výpis tabuľky importov nástroja \texttt{objdump -p}, ktorý potvrdzuje dynamické linkovanie na knižnice \texttt{libssl-4-x64.dll}, \texttt{libcrypto-4-x64.dll}, \texttt{libgomp-1.dll}, \texttt{libstdc++-6.dll}, \texttt{libwinpthread-1.dll}, \texttt{WS2\_32.dll} a \texttt{KERNEL32.dll}. Ak v systéme pri spúšťaní chýbajú knižnice DLL OpenSSL alebo kompilátor \texttt{circom.exe} nie je v ceste \texttt{PATH}, program ohlási chýbajúcu knižnicu pri štarte, respektíve zastaví prípravu volieb s presným výpisom o nenájdenom kompilátore \texttt{circom}. V nasledujúcich podkapitolách možno na platforme Windows zameniť cestu \texttt{./build/pqkryvos} za \texttt{build\textbackslash pqkryvos.exe}.
+Inštalátor uloží knižnicu do
+\texttt{C:\textbackslash Program Files\textbackslash OpenSSL
+Library\textbackslash\allowbreak{} openssl-4.1} a jej priečinok
+\texttt{bin} zaradí na
+začiatok systémovej premennej \texttt{PATH}. Pôvodný priečinok
+\texttt{C:\textbackslash OPENSSL} nemení. Aby sa nová hodnota premennej
+prejavila, otvoríme nový terminál alebo Far Manager~3 v priečinku projektu
+(napríklad \texttt{C:\textbackslash pqkryvos}). Potom spustíme rovnaké dva
+príkazy \texttt{cmake} ako v prípade~A.
+
+Pri \textbf{kontrole výsledku} sme priebeh konfigurácie a prekladu overili v klone čistého obrazu
+\texttt{BPS\_BIKS\_new} v programe Far Manager~3 (viď.
+Obrázok~\ref{fig:screen_build}). V zvýraznenom bloku~(1) vidno, že
+CMake~3.30.2 rozpoznal prekladač GNU~14.2.0 a \acrshort{openmp}~4.5.
+Namiesto verzie~3.3.1 pritom našiel dynamickú knižnicu OpenSSL~4.1.1
+v~súbore \texttt{C:/Program Files/OpenSSL Library/\allowbreak
+openssl-4.1/\allowbreak lib/\allowbreak libcrypto.lib}.
+
+Blok~(2) zachytáva koniec prekladu cez Ninja (\texttt{[27/27]}). Výsledný
+súbor \texttt{build\textbackslash pqkryvos.exe} má
+$1\,399\,808\,\mathrm{B}$, teda $1{,}33\,\mathrm{MiB}$. V bloku~(3) je tabuľka
+importov z nástroja \texttt{objdump -p} s knižnicami
+\texttt{libssl-4-x64.dll}, \texttt{libcrypto-4-x64.dll},
+\texttt{libgomp-1.dll}, \texttt{libgcc\_s\_seh-1.dll},
+\texttt{libstdc++-6.dll}, \texttt{libwinpthread-1.dll},
+\texttt{WS2\_32.dll} a \texttt{KERNEL32.dll}.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.95\textwidth]{figures/screen_build_vm.png}
-    \caption{Konfigurácia CMake, dynamický preklad aplikácie \texttt{pqkryvos.exe} ($1{,}33\,\mathrm{MiB}$) a overenie dynamicky importovaných knižníc DLL vo virtuálnom stroji \texttt{BPS\_BIKS\_new}.}
+    \caption{Konfigurácia CMake, dynamický preklad aplikácie
+        \texttt{pqkryvos.exe} ($1{,}33\,\mathrm{MiB}$) a overenie dynamicky
+        importovaných knižníc DLL vo virtuálnom stroji
+        \texttt{BPS\_BIKS\_new}.}
     \label{fig:screen_build}
 \end{figure}
 
+Ak pri spúšťaní chýbajú knižnice DLL od OpenSSL, chybu ohlási už operačný
+systém pri štarte programu. Chýbajúci kompilátor sa prejaví až pri príprave
+volieb hlásením \texttt{circom compiler not found in PATH}. Prázdny priečinok
+volieb vtedy už existuje, preto ho pred ďalším pokusom zmažeme. V ďalších
+príkazoch používame zápis pre Linux, vo Windowse namiesto
+\texttt{./build/pqkryvos} píšeme \texttt{build\textbackslash pqkryvos.exe}.
+
 \section{Interaktívne menu a spustenie volieb}
 
-Po spustení \texttt{./build/pqkryvos} (alebo \texttt{build\textbackslash pqkryvos.exe}) bez parametrov príkazového riadka sa zobrazí hlavná interaktívna ponuka rozdelená do troch logických úloh:
-\begin{enumerate}
-    \item \textbf{Volebny server} -- zabezpečuje prípravu nových volieb (interaktívnu voľbu počtu kandidátov $2 \le M \le 486$, zadanie ich mien bez diakritiky, počtu oprávnených voličov a režimu \texttt{hidden} alebo \texttt{public}), vygenerovanie certifikátov TLS podpísaných algoritmom ML-DSA-65, spustenie všetkých troch autorít alebo jednej samostatnej autority, uzavretie volieb a spustenie kompletného lokálneho dema v jednom termináli.
-    \item \textbf{Volebna nastenka} -- slúži na samostatné spustenie verejnej nástenky (autorita~0 na porte \texttt{8540}) alebo na načítanie a overenie jej aktuálneho stavu podpisom autority~0.
-    \item \textbf{Klient / volic} -- umožňuje výber kandidáta, zostavenie a odoslanie hlasu s dôkazom platnosti Ligero na nástenku a nezávislé overenie konečného výsledku vrátane potvrdenia voliča (\texttt{receipt}).
-\end{enumerate}
+Keď program spustíme príkazom \texttt{./build/pqkryvos} bez parametrov, vypíše
+hlavnú ponuku a čaká na číslo voľby.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+=== Volebny system PQKryvos ===
+1) Volebny server (priprava volieb, kandidati, autority)
+2) Volebna nastenka (spustenie alebo stav nastenky)
+3) Klient / volic (vyber kandidata, hlasovanie, overenie)
+0) Koniec
+Vyberte moznost [1]:
+\end{lstlisting}
 
-Na rýchle overenie funkčnosti celého volebného cyklu bez spúšťania viacerých okien slúži prepínač \texttt{--demo}, ktorý prijíma režim zverejnenia (\texttt{public} alebo \texttt{hidden}), čiarkou oddelený zoznam volieb jednotlivých voličov a celkový počet kandidátov:
+Hodnota v hranatých zátvorkách sa použije, ak stlačíme iba Enter. Každá
+z~troch položiek otvára vlastnú ponuku:
+\begin{itemize}
+    \item Volebný server pripraví nové voľby, pričom sa opýta na počet
+        kandidátov ($2$ až $486$), ich mená bez diakritiky, počet oprávnených
+        voličov a režim \texttt{hidden} alebo \texttt{public}. Vygeneruje aj
+        certifikáty \acrshort{tls} podpísané algoritmom \acrshort{ml-dsa}-65.
+        Spustiť z neho vieme všetky tri autority alebo jednu samostatnú,
+        uzavrieť voľby a spustiť lokálne demo.
+    \item Volebná nástenka samostatne spustí verejnú nástenku (autorita~0 na
+        porte \texttt{8540}) alebo načíta jej aktuálny stav a overí na ňom
+        podpis autority~0.
+    \item V klientovi volič vyberie kandidáta a odošle hlas s dôkazom platnosti
+        Ligero. Neskôr tu overí konečný výsledok aj svoje potvrdenie
+        (\texttt{receipt}).
+\end{itemize}
 
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+Ak chceme rýchlo vyskúšať celý volebný cyklus v jednom okne, použijeme
+prepínač \texttt{--demo}. Za ním nasleduje režim, zoznam volieb jednotlivých
+voličov oddelený čiarkami a počet kandidátov.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./build/pqkryvos --demo public 1,3,1,0 4
 ./build/pqkryvos --demo hidden 1,3,1,0 4
 \end{lstlisting}
 
-V uvedených príkladoch program automaticky pripraví štyroch kandidátov, štyroch voličov s voľbami $1, 3, 1, 0$, dočasné certifikáty TLS a vykoná všetky fázy protokolu v pamäťovom adresári (na Linuxe v \texttt{/dev/shm}), pričom na konci vypíše overený výsledok vo formáte JSON a pracovný adresár vyčistí. Pri zadaní neplatného režimu alebo indexu kandidáta mimo intervalu $[0, M-1]$ program ukončí beh s chybovým hlásením a nenulovým návratovým kódom.
+Oba príkazy pripravia štyroch kandidátov a štyroch voličov, ktorí postupne
+hlasujú za kandidátov $1$, $3$, $1$ a $0$. Program si vytvorí dočasné
+certifikáty, spustí tri autority a prejde všetkými fázami protokolu v~dočasnom
+priečinku (v Linuxe v \texttt{/var/tmp}). Na konci vypíše overený výsledok vo
+formáte \acrshort{json} a priečinok zmaže. Pri neplatnom režime alebo čísle
+kandidáta mimo intervalu od $0$ po $M-1$, kde $M$ je počet kandidátov, skončí
+s~chybovým hlásením a nenulovým návratovým kódom.
 
 \section{Manuálne spustenie z príkazového riadka}
 
-Na oddelené nasadenie jednotlivých rolí v samostatných termináloch alebo skriptoch poskytuje aplikácia sadu deterministických CLI prepínačov. V prvom kroku prepínač \texttt{--setup} vygeneruje kryptografické parametre, skompiluje päticu obvodov a podpíše manifest volieb (v ukážke pre priečinok \texttt{election-01}, $4$ oprávnených voličov, režim \texttt{public} a $4$ kandidátov) a prepínač \texttt{--certs} pripraví koreňovú certifikačnú autoritu aj serverový certifikát ML-DSA-65 v priečinku \texttt{certs/demo-01}:
+Jednotlivé roly vieme spustiť aj oddelene v samostatných termináloch alebo zo
+skriptu. V tejto časti bežia všetky autority na jednom počítači na adrese
+\texttt{localhost}. Spustenie na viacerých počítačoch opisuje
+časť~\ref{sec:manual_siet}.
 
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+\subsection*{Príprava volieb a certifikátov}
+
+Prvý príkaz pripraví v novom priečinku \texttt{election-01} voľby so štyrmi
+voličmi, režimom \texttt{public} a štyrmi kandidátmi. Druhý vytvorí v
+priečinku \texttt{certs/demo-01} koreňovú certifikačnú autoritu a serverový
+certifikát \acrshort{ml-dsa}-65.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./build/pqkryvos --setup election-01 4 public 4
 ./build/pqkryvos --certs certs/demo-01
 \end{lstlisting}
 
-Následne sa v troch samostatných termináloch spustia tri sčítacie autority pomocou prepínača \texttt{--node}, ktorému sa odovzdá priečinok verejných artefaktov, priečinok tajných kľúčov konkrétneho uzla, jeho index (\texttt{0}, \texttt{1} alebo \texttt{2}), sieťový port (\texttt{8540} až \texttt{8542}) a dvojica súborov TLS certifikátu a kľúča:
+Prepínač \texttt{--setup} vygeneruje kryptografické parametre a kľúče,
+skompiluje päť obvodov a podpíše manifest volieb \texttt{setup.json}. Počas
+toho vypisuje názvy kompilovaných obvodov a skončí správou, že voľby sú
+pripravené. Priečinok volieb ešte nesmie existovať. Tajné kľúče autorít
+a~voličov sa uložia do jeho podpriečinka \texttt{private/}.
 
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+\subsection*{Spustenie autorít}
+
+V troch samostatných termináloch spustíme tri sčítacie autority. Prepínač
+\texttt{--node} očakáva priečinok verejných súborov, priečinok tajných kľúčov
+uzla, index uzla (\texttt{0}, \texttt{1} alebo \texttt{2}), port
+a~certifikát so súkromným kľúčom pre \acrshort{tls}.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./build/pqkryvos --node election-01 election-01/private/node_0 0 8540 \
   certs/demo-01/server.pem certs/demo-01/server-key.pem
 \end{lstlisting}
 
-Rovnaký príkaz s upravenou cestou ku kľúčom a indexom sa použije pre autoritu~1 (\texttt{node\_1}, index~\texttt{1}, port~\texttt{8541}) a autoritu~2 (\texttt{node\_2}, index~\texttt{2}, port~\texttt{8542}). Každý uzol si pri štarte overí zhodu vlastných tajných kľúčov s podpísaným manifestom \texttt{setup.json}; ak kľúče nesedia alebo manifest neprejde overením podpisu, uzol sa odmietne spustiť.
+Pre autoritu~1 zmeníme priečinok na \texttt{node\_1}, index na \texttt{1}
+a~port na \texttt{8541}, pre autoritu~2 použijeme \texttt{node\_2},
+\texttt{2} a~\texttt{8542}. Porty musia sedieť, pretože adresy autorít sú
+zapísané v~manifeste. Spustený uzol vypíše svoje číslo a port, na ktorom
+počúva. Ešte predtým overí podpis manifestu a to, či jeho tajné kľúče patria
+k~verejným kľúčom v ňom. Ak niektorá z kontrol neprejde, uzol sa nespustí.
 
-Voličské a pozorovateľské operácie vykonáva prepínač \texttt{--client}, prostredníctvom ktorého klient vytvorí a odošle hlas (\texttt{create-cast}) voči dôveryhodnému certifikátu \texttt{ca.pem}, oprávnená autorita voľby uzavrie (\texttt{finish}) a ktorýkoľvek účastník nezávisle overí výsledok aj vlastné potvrdenie (\texttt{verify}):
+\subsection*{Hlasovanie, uzavretie a overenie}
 
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,breaklines=true]
+Ďalšie operácie robí prepínač \texttt{--client}. Príkaz \texttt{create-cast}
+vytvorí hlas voliča \texttt{voter-001} pre kandidáta~\texttt{1} a hneď ho
+odošle na nástenku. Potrebuje na to tajný kľúč voliča a certifikát
+\texttt{ca.pem}, podľa ktorého overí server.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./build/pqkryvos --client election-01 create-cast voter-001 \
   election-01/private/voters/voter-001.sk \
   1 ballot-001.json certs/demo-01/ca.pem receipt-001.json
+\end{lstlisting}
 
+Po úspešnom zápise program oznámi, že hlas bol zaregistrovaný, a potvrdenie
+uloží do súboru \texttt{receipt-001.json}. Voľby potom uzavrie ten, kto má
+kľúč volebnej autority \texttt{authority.sk}. Všetky tri uzly musia v tom čase
+bežať.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./build/pqkryvos --client election-01 finish \
   certs/demo-01/ca.pem election-01/private/authority.sk result.json
+\end{lstlisting}
 
+Výsledok zapísaný v \texttt{result.json} vie nezávisle overiť každý, kto má
+verejné súbory volieb, a to aj po zastavení autorít. Volič k nemu môže pridať
+svoje potvrdenie a dozvie sa tak, či bol jeho hlas započítaný.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
 ./build/pqkryvos --client election-01 verify result.json receipt-001.json
 \end{lstlisting}
 
-Operácie \texttt{finish} a \texttt{verify} vypíšu súhrn výsledku bez diakritiky (zvolený režim, počet prijatých a vyradených hlasov, prípadné počty hlasov jednotlivých kandidátov a víťaza) spolu s overeným záznamom JSON. V prípade nezhody podpisov, chýbajúceho potvrdenia \texttt{ACK} niektorého uzla alebo poškodených dôkazov vráti príkaz \texttt{verify} chybový stav s nenulovým návratovým kódom. Pri správnom zbehnutí argumentov končí program kódom \texttt{0}, pri chybe kryptografického overenia alebo sieťovej operácie kódom \texttt{1} a pri nesprávnom počte parametrov kódom \texttt{2}.
+Príkazy \texttt{finish} aj \texttt{verify} vypíšu režim, počet prijatých
+a~vyradených hlasov, víťaza a v režime \texttt{public} aj počty hlasov
+jednotlivých kandidátov. Za týmto súhrnom nasleduje záznam \acrshort{json}.
+Ak nesedia podpisy, chýba potvrdenie \acrshort{ack} niektorého uzla alebo sú
+poškodené dôkazy, \texttt{verify} skončí chybou.
+
+Návratový kód \texttt{0} znamená úspech. Kód \texttt{1} program vracia pri
+chybe kryptografického overenia alebo sieťovej operácie a kód \texttt{2} pri
+nesprávnom použití prepínača. Pri \texttt{--client} dostaneme kód \texttt{2}
+iba vtedy, keď chýbajú základné argumenty. Nesprávny počet argumentov za
+názvom operácie končí kódom~\texttt{1}.
+
+\section{Voľby v počítačovej sieti}
+\label{sec:manual_siet}
+
+Ak majú autority bežať na rôznych počítačoch, zadáme ich adresy už pri
+príprave volieb. Prepínač \texttt{--host} nastaví jednu adresu pre všetky tri
+autority s portmi $8540$ až $8542$, prepínač \texttt{--nodes} zadá úplnú
+adresu každej autority zvlášť. Príkaz \texttt{--certs} dostane za priečinkom
+zoznam adries a názvov, pre ktoré má byť serverový certifikát vydaný.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+./build/pqkryvos --setup election-lan 10 public 4 \
+  --nodes https://192.168.1.10:8540,https://192.168.1.11:8541,https://192.168.1.12:8542
+./build/pqkryvos --certs election-lan/tls 192.168.1.10 192.168.1.11 192.168.1.12
+\end{lstlisting}
+
+Príprava volieb vypíše odtlačok manifestu \texttt{setup\_hash}. Na každý
+počítač autority skopírujeme verejné súbory volieb, tajné kľúče príslušného
+uzla a certifikát servera. Uzol spustíme ako v predchádzajúcej časti a za
+certifikát doplníme adresu sieťového rozhrania, na ktorom má server počúvať.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+./build/pqkryvos --node election-lan election-lan/private/node_1 1 8541 \
+  election-lan/tls/server.pem election-lan/tls/server-key.pem 192.168.1.11
+\end{lstlisting}
+
+Klient dostane odtlačok manifestu prepínačom \texttt{--setup-hash}. Ak sa
+odtlačok načítaného manifestu líši, program skončí chybou ešte pred
+odoslaním hlasu.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,frame=single,
+    breaklines=true]
+./build/pqkryvos --client --setup-hash <setup_hash> election-lan \
+  create-cast voter-001 election-lan/private/voters/voter-001.sk \
+  1 ballot-001.json election-lan/tls/ca.pem receipt-001.json
+\end{lstlisting}
+
+Počet vlákien, ktoré autorita používa na overovanie dôkazov, je najviac
+štyri a program ho zníži podľa voľnej pamäte. Pevný počet sa dá nastaviť
+premennou prostredia \texttt{PQVOTE\_THREADS}.
 
 \section{Ukážka priebehu lokálnych volieb}
 \label{app:ukazka}
 
-Praktickú funkčnosť zostavenej aplikácie \texttt{build\textbackslash pqkryvos.exe} sme overili kompletným testom lokálnych volieb priamo vo virtuálnom stroji \texttt{BPS\_BIKS\_new} v dvoch súbežne otvorených oknách programu \textbf{Far Manager~3}. Zvolili sme konfiguráciu so \textbf{štyrmi kandidátmi} (\texttt{Jan Novak}, \texttt{Eva Kovacova}, \texttt{Peter Horvath}, \texttt{Marek Kral}) a štyrmi oprávnenými voličmi (\texttt{voter-001} až \texttt{voter-004}). Prvé okno terminálu obsluhuje prípravu volieb, všetky tri autority a verejnú nástenku, kým druhé okno slúži na odovzdanie hlasov, kontrolu nástenky a záverečné nezávislé overenie výsledku.
+Zostavenú aplikáciu \texttt{build\textbackslash pqkryvos.exe} sme vyskúšali na
+kompletných lokálnych voľbách vo virtuálnom stroji \texttt{BPS\_BIKS\_new}.
+Použili sme dve okná programu Far Manager~3. V prvom bežala príprava volieb,
+autority a nástenka, v druhom sme hlasovali, kontrolovali nástenku
+a~overovali výsledok. Voľby mali štyroch kandidátov (\texttt{Jan Novak},
+\texttt{Eva Kovacova}, \texttt{Peter Horvath}, \texttt{Marek Kral})
+a~štyroch oprávnených voličov (\texttt{voter-001} až \texttt{voter-004}).
 
 \subsection*{Krok 1: Príprava volieb a spustenie autorít (Terminál 1)}
-V prvom okne sme cez hlavnú ponuku zvolili voľbu \texttt{1) Volebny server} a následne \texttt{1) Pripravit nove volby}. Priebeh zachytáva Obrázok~\ref{fig:screen_server}: v zvýraznenom bloku~(1) program interaktívne prevzal cieľový priečinok \texttt{volby-01}, štyroch kandidátov bez diakritiky, štyroch oprávnených voličov a režim \texttt{2) Zobrazit presne pocty hlasov (public)}. V bloku~(2) nasledovala kompilácia piatich obvodov (\texttt{ballot}, \texttt{dec\_0}, \texttt{dec\_1}, \texttt{result}, \texttt{dec\_2}), podpísanie manifestu \texttt{setup.json} a vygenerovanie lokálnych certifikátov ML-DSA-65 TLS v priečinku \texttt{C:\textbackslash pqkryvos\textbackslash volby-01\textbackslash tls}. Po potvrdení spustenia sa v bloku~(3) rozbehli všetky tri HTTPS autority na portoch \texttt{8540} až \texttt{8542}.
+
+V hlavnej ponuke sme zvolili \texttt{1) Volebny server} a potom
+\texttt{1) Pripravit nove volby}. Priebeh zachytáva
+Obrázok~\ref{fig:screen_server}. V bloku~(1) sme programu zadali priečinok
+\texttt{volby-01}, štyroch kandidátov, štyroch voličov a režim
+\texttt{2) Zobrazit presne pocty hlasov (public)}. Blok~(2) ukazuje kompiláciu
+piatich obvodov (\texttt{ballot}, \texttt{dec\_0}, \texttt{dec\_1},
+\texttt{result}, \texttt{dec\_2}), podpísanie manifestu \texttt{setup.json}
+a~vytvorenie certifikátov v priečinku
+\texttt{C:\textbackslash pqkryvos\textbackslash volby-01\textbackslash tls}.
+Po potvrdení sa v bloku~(3) spustili všetky tri \acrshort{https} autority na
+portoch \texttt{8540} až \texttt{8542}.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.95\textwidth]{figures/screen_server_start.png}
-    \caption{Príprava štvorkandidátových volieb a spustenie troch HTTPS autorít v okne Far Manager~3.}
+    \caption{Príprava štvorkandidátových volieb a spustenie troch HTTPS
+        autorít v okne Far Manager~3.}
     \label{fig:screen_server}
 \end{figure}
 
-\subsection*{Krok 2: Odovzdanie hlasov a kontrola verejnej nástenky (Terminál 2)}
-V druhom okne sme vybrali voľbu \texttt{3) Klient / volic}. V bloku~(1) na Obrázku~\ref{fig:screen_client} volič \texttt{voter-001} zvolil kandidáta~\texttt{1} (\texttt{Eva Kovacova}), overil identitu servera voči certifikátu \texttt{ca.pem}, vypočítal klientsky dôkaz platnosti Ligero a zaregistroval hlas na verejnej nástenke s uložením potvrdenia do \texttt{C:\textbackslash pqkryvos\textbackslash volby-01\textbackslash data\textbackslash voter-001-receipt.json}. Rovnakým postupom odovzdali svoje hlasy aj \texttt{voter-002} (kandidát~\texttt{3}), \texttt{voter-003} (kandidát~\texttt{1}) a \texttt{voter-004} (kandidát~\texttt{0}).
+\subsection*{Krok 2: Odovzdanie hlasov a kontrola nástenky (Terminál 2)}
 
-Stav nástenky sme pred uzavretím volieb preverili cez voľbu \texttt{2) Volebna nastenka} $\rightarrow$ \texttt{2) Zobrazit aktualny overeny stav verejnej nastenky} (Obrázok~\ref{fig:screen_client}, blok~2). Výpis po overení podpisu nástenky potvrdil fázu \texttt{voting}, štyri prijaté hlasy, nulový počet námietok a zoznam identifikátorov zaregistrovaných voličov bez akýchkoľvek údajov o ich konkrétnych voľbách.
+V druhom okne sme vybrali \texttt{3) Klient / volic}. Voliči \texttt{voter-002}
+(kandidát~\texttt{3}), \texttt{voter-003} (kandidát~\texttt{1}),
+\texttt{voter-004} (kandidát~\texttt{0}) a \texttt{voter-001}
+(kandidát~\texttt{1}, teda \texttt{Eva Kovacova}) postupne odovzdali svoje
+hlasy. Blok~(1) na Obrázku~\ref{fig:screen_client} zachytáva hlas voliča
+\texttt{voter-001}. Klient overil server podľa certifikátu \texttt{ca.pem},
+vypočítal dôkaz platnosti Ligero, zaregistroval hlas a uložil potvrdenie do
+súboru \texttt{C:\textbackslash pqkryvos\textbackslash volby-01\textbackslash
+data\textbackslash voter-001-receipt.json}.
+
+Pred uzavretím volieb sme cez \texttt{2) Volebna nastenka} a
+\texttt{2) Zobrazit aktualny overeny stav verejnej nastenky} skontrolovali
+nástenku (blok~2). Po overení podpisu program vypísal fázu \texttt{voting},
+štyri prijaté hlasy, žiadnu námietku a identifikátory voličov v poradí, v
+akom hlasovali. O tom, koho volili, sa z výpisu nedozvieme nič.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.95\textwidth]{figures/screen_client_board.png}
-    \caption{Odovzdanie hlasu s dôkazom Ligero na klientovi a kontrola overeného stavu verejnej nástenky.}
+    \caption{Odovzdanie hlasu s dôkazom Ligero na klientovi a kontrola
+        overeného stavu verejnej nástenky.}
     \label{fig:screen_client}
 \end{figure}
 
 \subsection*{Krok 3: Uzavretie volieb a nezávislé overenie výsledku}
-Po odovzdaní všetkých štyroch hlasov sme v ľavom okne volebného servera zadali príkaz \texttt{ukoncit} (Obrázok~\ref{fig:screen_result}, blok~1). Aplikácia vykonala kontroly a sčítanie podľa postupu v podkapitole~\ref{sec:praca_autorit}, zostavila dôkaz výsledku Ligero, vyhlásila víťaza (\texttt{Eva Kovacova} so ziskom $2$ hlasov; \texttt{Jan Novak} a \texttt{Marek Kral} po $1$ hlase; \texttt{Peter Horvath} $0$ hlasov) a podpísaný výsledok zapísala do súboru \texttt{C:\textbackslash pqkryvos\textbackslash volby-01\textbackslash result.json}.
 
-V pravom okne (Obrázok~\ref{fig:screen_result}, blok~2) sme následne cez \texttt{3) Klient / volic} $\rightarrow$ \texttt{2) Overit konecny vysledok a potvrdenie volica} overili výsledok \texttt{volby-01\textbackslash result.json} spolu s potvrdením \texttt{volby-01\textbackslash data\textbackslash voter-001-receipt.json}. Nezávislý overovač potvrdil platnosť manifestu, všetkých troch potvrdení \texttt{ACK}, kryptografických dôkazov aj riadne započítanie potvrdenia voliča, čo dokladá výstupný záznam JSON s príznakmi \texttt{"verified":true}, \texttt{"counted":true} a \texttt{"included":true}.
+Po štyroch hlasoch sme v okne volebného servera zadali \texttt{ukoncit} (viď.
+Obrázok~\ref{fig:screen_result}, blok~1). Autority vykonali kontroly a sčítanie
+podľa postupu v podkapitole~\ref{sec:praca_autorit} a vznikol dôkaz výsledku
+Ligero. Víťazom sa stala \texttt{Eva Kovacova} s dvoma hlasmi, \texttt{Jan
+Novak} a \texttt{Marek Kral} dostali po jednom hlase a \texttt{Peter Horvath}
+žiadny. Podpísaný výsledok program zapísal do súboru
+\texttt{C:\textbackslash pqkryvos\textbackslash volby-01\textbackslash
+result.json}.
+
+V pravom okne sme potom cez \texttt{3) Klient / volic} a
+\texttt{2) Overit konecny vysledok a potvrdenie volica} overili súbor
+\texttt{volby-01\textbackslash result.json} spolu s potvrdením
+\path{volby-01\data\voter-001-receipt.json} (blok~2). Program pri tom
+skontroloval podpisy manifestu a výsledku, tri potvrdenia \acrshort{ack},
+dôkazy aj zápis
+hlasu z potvrdenia. Záznam \acrshort{json} preto obsahuje príznaky
+\texttt{"verified":true}, \texttt{"counted":true} a
+\texttt{"included":true}. Prvý hovorí, že výsledok prešiel kontrolami,
+ďalšie dva, že hlas voliča je na nástenke a započítal sa.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.98\textwidth]{figures/screen_result_verify.png}
-    \caption{Sčítanie hlasov na serveri (vľavo) a nezávislé overenie výsledku aj potvrdenia voliča v druhom okne (vpravo).}
+    \caption{Sčítanie hlasov na serveri (vľavo) a nezávislé overenie výsledku
+        aj potvrdenia voliča v druhom okne (vpravo).}
     \label{fig:screen_result}
 \end{figure}
 

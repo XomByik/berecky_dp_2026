@@ -58,7 +58,10 @@ Komunikácia medzi klientom a uzlami prebieha cez \acrfull{https} s vynúteným
 protokolom \acrfull{tls}~1.3~\cite{rfc8446}. Pri lokálnom prenose sa vyžaduje
 postkvantová výmena kľúčov \acrfull{ml-kem}-768 a overenie servera podpisom
 \acrfull{ml-dsa}-65, pričom klient kontroluje certifikát aj názov servera.
-Keďže kryptografické dôkazy Ligero obsahujú tisíce prvkov poľa a hašov, aplikácia prenáša a ukladá dôkazové transcripty v kompaktnom binárnom formáte verzie~2 (kódovanom v Base64) priamo v správach \acrshort{json} a stav verejnej nástenky zapisuje atomicky do súboru \texttt{protocol-state.json}.
+Keďže kryptografické dôkazy Ligero obsahujú tisíce prvkov poľa a hashov,
+aplikácia prenáša a ukladá dôkazové transcripty v kompaktnom binárnom formáte
+verzie~2 (kódovanom v Base64) priamo v správach \acrshort{json} a stav
+verejnej nástenky zapisuje atomicky do súboru \texttt{protocol-state.json}.
 Architektúru systému a tok údajov zobrazuje Obrázok~\ref{fig:arch_flow}.
 
 \begin{figure}[H]
@@ -80,16 +83,28 @@ Architektúru systému a tok údajov zobrazuje Obrázok~\ref{fig:arch_flow}.
     \node[auth, left=1.0cm of n1] (n0) {Autorita 0\\($pk_0, sk_0$)};
     \node[auth, right=1.0cm of n1] (n2) {Autorita 2\\($pk_2, sk_2$)};
 
-    \draw[arr] (setup) -- node[above, font=\scriptsize] {Manifest a kľúče} (voter);
-    \draw[arr] (setup.south) |- node[above, pos=0.75, font=\scriptsize] {Parametre} (bb.west);
-    \draw[arr] (voter) -- node[right, font=\scriptsize, align=left] {Hlas ($c_k$, obálky,\\ZKP, ML-DSA)} (bb);
-    \draw[darr] (bb.south) -- node[above left, pos=0.52, font=\scriptsize] {Podiel 0} (n0.north);
-    \draw[darr] (bb.south) -- node[right, pos=0.50, font=\scriptsize] {Podiel 1} (n1.north);
-    \draw[darr] (bb.south) -- node[above right, pos=0.52, font=\scriptsize] {Podiel 2} (n2.north);
-    \draw[arr] (n1.south) -- ++(0,-0.55) -| node[below, pos=0.25, font=\scriptsize] {ACK + čiastkový súčet 1} ([xshift=0.35cm]n0.south);
-    \draw[arr] (n2.south) -- ++(0,-1.15) -| node[below, pos=0.25, font=\scriptsize] {ACK + čiastkový súčet 2} ([xshift=-0.35cm]n0.south);
+    \draw[arr] (setup) -- node[above, font=\scriptsize] {Manifest a kľúče}
+        (voter);
+    \draw[arr] (setup.south) |- node[above, pos=0.75, font=\scriptsize]
+        {Parametre} (bb.west);
+    \draw[arr] (voter) -- node[right, font=\scriptsize, align=left]
+        {Hlas ($c_k$, obálky,\\%
+        ZKP, ML-DSA)} (bb);
+    \draw[darr] (bb.south) -- node[above left, pos=0.52, font=\scriptsize]
+        {Podiel 0} (n0.north);
+    \draw[darr] (bb.south) -- node[right, pos=0.50, font=\scriptsize]
+        {Podiel 1} (n1.north);
+    \draw[darr] (bb.south) -- node[above right, pos=0.52, font=\scriptsize]
+        {Podiel 2} (n2.north);
+    \draw[arr] (n1.south) -- ++(0,-0.55) -|
+        node[below, pos=0.25, font=\scriptsize] {ACK + čiastkový súčet 1}
+        ([xshift=0.35cm]n0.south);
+    \draw[arr] (n2.south) -- ++(0,-1.15) -|
+        node[below, pos=0.25, font=\scriptsize] {ACK + čiastkový súčet 2}
+        ([xshift=-0.35cm]n0.south);
 \end{tikzpicture}
-\caption{Architektúra systému a tok verejných záznamov a dôverných podielov}\label{fig:arch_flow}
+\caption{Architektúra systému a tok verejných záznamov a dôverných podielov}%
+\label{fig:arch_flow}
 \end{figure}
 
 \section{Zápis hlasu a zdieľanie tajomstva}\label{sec:secret_sharing}
@@ -118,11 +133,15 @@ ostatné prvky vektora ostanú nulové (Tabuľka~\ref{tab:ballot_encoding}).
 
 \begin{table}[H]
 \centering
-\caption{Kódovanie hlasu pre tri možnosti do vektora dĺžky 486}\label{tab:ballot_encoding}
+\caption{Kódovanie hlasu pre tri možnosti do vektora dĺžky 486}%
+\label{tab:ballot_encoding}
 \small
-\begin{tabularx}{\textwidth}{@{}p{3.0cm}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\textwidth}%
+    {@{}p{3.0cm}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Voľba ($c$)} & \textbf{Zvolená možnosť} & \textbf{Začiatok vektora $v$ (zvyšok sú nuly)} \\
+\textbf{Voľba ($c$)} &
+    \textbf{Zvolená možnosť} &
+    \textbf{Začiatok vektora $v$ (zvyšok sú nuly)} \\
 \midrule
 \texttt{0} & Prvá & \texttt{[1, 0, 0]} \\
 \texttt{1} & Druhá & \texttt{[0, 1, 0]} \\
@@ -150,19 +169,22 @@ zahodíme, aby nevzniklo skreslenie. Tretí podiel vypočítame ako rozdiel
 modulo $q$ (Algoritmus~\ref{alg:split_vote}).
 
 \begin{algorithm}[H]
-    \caption{Aditívne rozdelenie hlasu na tri podiely v $\mathbb{F}_q^{486}$}\label{alg:split_vote}
+    \caption{Aditívne rozdelenie hlasu na tri podiely v $\mathbb{F}_q^{486}$}%
+    \label{alg:split_vote}
     \small
     \KwIn{$v \in \mathbb{F}_q^{486}$, zakódovaný vektor otvoreného hlasu}
     \KwIn{$q = 2^{64} - 2^{32} + 1$, modul poľa Goldilocks}
     \KwOut{$(v_0, v_1, v_2)$, tri tajné podiely autorít}
     \For{$k = 0$ \KwTo $1$}{
         \For{$i = 0$ \KwTo $485$}{
-            $v_k[i] \leftarrow \mathrm{SampleUniform}(\mathbb{F}_q)$\; \tcp{Odmietacie vzorkovanie bez skreslenia}
+            $v_k[i] \leftarrow \mathrm{SampleUniform}(\mathbb{F}_q)$\;
+            \tcp{Odmietacie vzorkovanie bez skreslenia}
         }
     }
     \For{$i = 0$ \KwTo $485$}{
         $s \leftarrow (v_0[i] + v_1[i]) \bmod q$\;
-        $v_2[i] \leftarrow (v[i] - s) \bmod q$\; \tcp{Zaručí $v_0 + v_1 + v_2 \equiv v \pmod q$}
+        $v_2[i] \leftarrow (v[i] - s) \bmod q$\;
+        \tcp{Zaručí $v_0 + v_1 + v_2 \equiv v \pmod q$}
     }
     \Return $(v_0, v_1, v_2)$\;
 \end{algorithm}
@@ -208,7 +230,8 @@ sa odkryla voľba jednotlivého voliča.
 
 Vektor $486$ čísel z poľa $\mathbb{F}_q$ si možno zapísať ako polynóm
 \begin{equation}
-    a(X) = a_0 + a_1 X + a_2 X^2 + \dots + a_{485} X^{485}, \qquad a_i \in \mathbb{F}_q.
+    a(X) = a_0 + a_1 X + a_2 X^2 + \dots + a_{485} X^{485}, \qquad
+    a_i \in \mathbb{F}_q.
 \end{equation}
 V algebre sa množina prvkov, ktoré možno medzi sebou sčítavať, odčítavať a
 násobiť bez toho, aby výsledok túto množinu opustil, nazýva okruh (na rozdiel
@@ -222,7 +245,8 @@ ako pri celých číslach berieme zvyšok po delení modulom $q$, pri polynómoc
 skracujeme výsledok zvyškom po delení pevným redukčným polynómom
 $\Phi_{729}(X)$. Výpočty schémy BDLOP preto prebiehajú v okruhu polynómov
 \begin{equation}
-    R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad \Phi_{729}(X) = X^{486} + X^{243} + 1.
+    R_q = \frac{\mathbb{F}_q[X]}{\Phi_{729}(X)}, \qquad
+    \Phi_{729}(X) = X^{486} + X^{243} + 1.
 \end{equation}
 Prvky okruhu \gls{rq} v programe ukladáme ako polia $486$ koeficientov. Z
 rovnosti $\Phi_{729}(X) \equiv 0$ vyplýva redukčné pravidlo
@@ -251,7 +275,8 @@ Pretože pri výpočte záväzku používame iba sčítanie a násobenie pevným
 verejnými polynómami, funguje medzi záväzkami homomorfné sčítanie. Súčet
 záväzkov k trom podielom jedného hlasu sa priamo rovná záväzku celého hlasu:
 \begin{equation}
-    c_0 + c_1 + c_2 = \mathrm{Com}(v_0, r_0) + \mathrm{Com}(v_1, r_1) + \mathrm{Com}(v_2, r_2)
+    c_0 + c_1 + c_2 = \mathrm{Com}(v_0, r_0) + \mathrm{Com}(v_1, r_1)
+                    + \mathrm{Com}(v_2, r_2)
                     = \mathrm{Com}(v, \bar{r}),
 \end{equation}
 kde súhrnný maskovací vektor \gls{rbar} $= r_0 + r_1 + r_2$ vzniká prostým
@@ -262,7 +287,9 @@ vektora predvídateľným spôsobom (Tabuľka~\ref{tab:mask_bounds}).
 
 \begin{table}[H]
 \centering
-\caption{Povolené rozsahy koeficientov maskovacieho vektora v jednotlivých fázach}\label{tab:mask_bounds}
+\caption{Povolené rozsahy koeficientov maskovacieho vektora v jednotlivých
+    fázach}%
+\label{tab:mask_bounds}
 \small
 \begin{tabularx}{\textwidth}{@{}p{5.5cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -332,7 +359,8 @@ otvorenie autentifikovane zašifruje šifra
     \fill (branch) circle (1.3pt);
     \draw[arr] (branch) |- ([yshift=0.22cm]gcm.west);
 \end{tikzpicture}
-\caption{Konštrukcia šifrovanej obálky otvorenia s väzbou na kontext AAD}\label{fig:envelope}
+\caption{Konštrukcia šifrovanej obálky otvorenia s väzbou na kontext AAD}%
+\label{fig:envelope}
 \end{figure}
 
 \subsection{Kontextové údaje AAD}
@@ -349,16 +377,23 @@ alebo k inej autorite, kontext sa nezhoduje a dešifrovanie zlyhá. Postup
 zapečatenia obálky uvádza Algoritmus~\ref{alg:seal_envelope}.
 
 \begin{algorithm}[H]
-    \caption{Zapečatenie otvorenia do hybridnej obálky ML-KEM-768 / AES-256-GCM}\label{alg:seal_envelope}
+    \caption{Zapečatenie otvorenia do hybridnej obálky ML-KEM-768 /
+        AES-256-GCM}%
+    \label{alg:seal_envelope}
     \small
     \KwIn{$pk_k$, verejný ML-KEM-768 kľúč autority $k$ (1184 B)}
     \KwIn{$P$, serializované otvorenie $(v_k, r_k)$}
     \KwIn{$AAD$, kontext viažuci voľby, hlas, uzol $k$ a hash $c_k$}
     \KwOut{Obálka $(ct_{\mathrm{KEM}}, nonce, ct_{\mathrm{AES}}, tag)$}
-    $(ct_{\mathrm{KEM}}, ss) \leftarrow \mathrm{ML\text{-}KEM\text{-}768.Encaps}(pk_k)$\; \tcp{$ct_{\mathrm{KEM}}$ má 1088 B, $ss$ 32 B}
-    $k_{\mathrm{AES}} \leftarrow \mathrm{HKDF\text{-}SHA256}(ikm = ss, salt = \texttt{"PQKRYVOS-HKDF-V1"}, info = AAD, len = 32)$\;
+    $(ct_{\mathrm{KEM}}, ss) \leftarrow
+        \mathrm{ML\text{-}KEM\text{-}768.Encaps}(pk_k)$\;
+        \tcp{$ct_{\mathrm{KEM}}$ má 1088 B, $ss$ 32 B}
+    $k_{\mathrm{AES}} \leftarrow \mathrm{HKDF\text{-}SHA256}(ikm = ss,
+        salt = \texttt{"PQKRYVOS-HKDF-V1"}, info = AAD, len = 32)$\;
     $nonce \leftarrow \mathrm{RAND\_bytes}(12)$\;
-    $(ct_{\mathrm{AES}}, tag) \leftarrow \mathrm{AES\text{-}256\text{-}GCM.Encrypt}(k_{\mathrm{AES}}, nonce, P, AAD)$\;
+    $(ct_{\mathrm{AES}}, tag) \leftarrow
+        \mathrm{AES\text{-}256\text{-}GCM.Encrypt}(k_{\mathrm{AES}}, nonce,
+        P, AAD)$\;
     $\mathrm{OPENSSL\_cleanse}(ss)$\;
     $\mathrm{OPENSSL\_cleanse}(k_{\mathrm{AES}})$\;
     \Return $(ct_{\mathrm{KEM}}, nonce, ct_{\mathrm{AES}}, tag)$\;
@@ -390,7 +425,7 @@ Aby sa do volieb nedostali neplatné hlasy, napríklad prázdny hlas alebo dve
 vybrané možnosti, jednotlivé kroky dopĺňajú skutočné \acrfull{nizk} dôkazy.
 Využívame systém Ligero~\cite{ames2017ligero} nad poľom Goldilocks, ktorý
 nevyžaduje dôveryhodné počiatočné nastavenie a opiera sa iba o bezkolízne
-hašovacie funkcie a lineárne kódy. Pri bezpečnostnom parametri $\kappa = 128$
+hashovacie funkcie a lineárne kódy. Pri bezpečnostnom parametri $\kappa = 128$
 bitov požaduje článok~\cite{pqkryvos2026} $4\kappa = 512$-bitový hash proti
 kvantovému hľadaniu kolízií v merkleovských listoch aj v \acrfull{bcs}
 transformácii.
@@ -403,7 +438,8 @@ vstupných a pomocných premenných (vodičov). Napríklad podmienku, že prvky 
 na prvých troch pozíciách môžu nadobúdať iba hodnotu $0$ alebo $1$ a vybraná je
 presne jedna možnosť, zapíšeme rovnicami
 \begin{equation}
-    v_i \cdot (v_i - 1) = 0 \quad (i \in \{0, 1, 2\}), \qquad v_0 + v_1 + v_2 = 1.
+    v_i \cdot (v_i - 1) = 0 \quad (i \in \{0, 1, 2\}), \qquad
+    v_0 + v_1 + v_2 = 1.
 \end{equation}
 
 Keďže ručné spisovanie desaťtisícov takýchto rovníc by bolo neprehľadné a
@@ -424,13 +460,15 @@ potvrdí splnenie všetkých rovníc bez odhalenia tajných vstupov
     arr/.style={-{Stealth[length=2.2mm]}, semithick, draw=black}
 ]
     \node[box] (circom) {Pravidlá v jazyku Circom\\(\texttt{.circom})};
-    \node[box, right=1.4cm of circom] (r1cs) {Sústava rovníc R1CS\\(\texttt{\_constraints.json})};
+    \node[box, right=1.4cm of circom] (r1cs)
+        {Sústava rovníc R1CS\\(\texttt{\_constraints.json})};
     \node[box, right=1.4cm of r1cs] (ligero) {Dôkaz Ligero\\(dôkazový modul)};
 
     \draw[arr] (circom) -- node[above, font=\scriptsize] {kompilácia} (r1cs);
     \draw[arr] (r1cs) -- node[above, font=\scriptsize] {vstupy} (ligero);
 \end{tikzpicture}
-\caption{Prevod pravidiel volieb z jazyka Circom cez R1CS do dôkazu Ligero}\label{fig:circom_r1cs_flow}
+\caption{Prevod pravidiel volieb z jazyka Circom cez R1CS do dôkazu Ligero}%
+\label{fig:circom_r1cs_flow}
 \end{figure}
 
 Priebeh volieb pokrýva päť obvodov zostavených pre konkrétny manifest volieb,
@@ -439,15 +477,29 @@ priebehu volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
 
 \begin{table}[H]
 \centering
-\caption{Prehľad piatich obvodov R1CS v protokole PQKryvos}\label{tab:circuits_overview}
+\caption{Prehľad piatich obvodov R1CS v protokole PQKryvos}%
+\label{tab:circuits_overview}
 \small
-\begin{tabularx}{\textwidth}{@{}p{2.7cm}p{2.6cm}>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\textwidth}%
+    {@{}p{2.7cm}p{2.6cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Obvod} & \textbf{Fáza volieb} & \textbf{Overovaná vlastnosť bez odhalenia tajných dát} \\
+\textbf{Obvod} &
+    \textbf{Fáza volieb} &
+    \textbf{Overovaná vlastnosť bez odhalenia tajných dát} \\
 \midrule
-\texttt{ballot} & Hlasovanie & Súčet troch záväzkov patrí platnému hlasu a maskovací vektor leží v intervale $[-3, 3]$ \\
-\texttt{dec\_0}, \texttt{dec\_1}, \texttt{dec\_2} & Kontrola & Autorita správne dešifrovala obálku \acrshort{ml-kem} svojím tajným kľúčom na počiatočnú hodnotu $m$ \\
-\texttt{result} & Uzavretie & Sčítaný záväzok zodpovedá počtom $T$ s uvedenými víťazmi (v režime \texttt{public} aj presným počtom) a maskovací vektor nepresahuje $\pm 3000$ \\
+\texttt{ballot} &
+    Hlasovanie &
+    Súčet troch záväzkov patrí platnému hlasu a maskovací vektor leží v
+    intervale $[-3, 3]$ \\
+\texttt{dec\_0}, \texttt{dec\_1}, \texttt{dec\_2} &
+    Kontrola &
+    Autorita správne dešifrovala obálku \acrshort{ml-kem} svojím tajným kľúčom
+    na počiatočnú hodnotu $m$ \\
+\texttt{result} &
+    Uzavretie &
+    Sčítaný záväzok zodpovedá počtom $T$ s uvedenými víťazmi (v režime
+    \texttt{public} aj presným počtom) a maskovací vektor nepresahuje
+    $\pm 3000$ \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -468,9 +520,12 @@ priebehu volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
     \node[phase, right=0.85cm of p2] (p3) {3. Kontrola\\(\texttt{checking})};
     \node[phase, right=0.85cm of p3] (p4) {4. Uzavretie\\(\texttt{sealed})};
 
-    \node[proof, below=0.95cm of p2] (c1) {Obvod \texttt{ballot}\\$c_0+c_1+c_2 = \mathrm{Com}(v,\bar{r})$};
-    \node[proof, below=0.95cm of p3] (c2) {Obvody \texttt{dec\_k}\\K-PKE.Decrypt + FO};
-    \node[proof, below=0.95cm of p4] (c3) {Obvod \texttt{result}\\$C = \mathrm{Com}(T,r)$};
+    \node[proof, below=0.95cm of p2] (c1)
+        {Obvod \texttt{ballot}\\$c_0+c_1+c_2 = \mathrm{Com}(v,\bar{r})$};
+    \node[proof, below=0.95cm of p3] (c2)
+        {Obvody \texttt{dec\_k}\\K-PKE.Decrypt + FO};
+    \node[proof, below=0.95cm of p4] (c3)
+        {Obvod \texttt{result}\\$C = \mathrm{Com}(T,r)$};
 
     \draw[arr] (p1) -- (p2);
     \draw[arr] (p2) -- (p3);
@@ -479,7 +534,8 @@ priebehu volieb zobrazuje Obrázok~\ref{fig:lifecycle}.
     \draw[arr] (p3) -- (c2);
     \draw[arr] (p4) -- (c3);
 \end{tikzpicture}
-\caption{Štyri fázy priebehu volieb a príslušné obvody Ligero}\label{fig:lifecycle}
+\caption{Štyri fázy priebehu volieb a príslušné obvody Ligero}%
+\label{fig:lifecycle}
 \end{figure}
 
 \subsection{Overiteľné námietky}
@@ -501,7 +557,8 @@ $(\mathbf{A}_{\mathrm{KEM}}, \mathbf{t})$. V obvode dokáže existenciu krátkyc
 tajných polynómov $\mathbf{s}, \mathbf{e}$ s koeficientmi v $[-2, 2]$, ktoré
 spĺňajú
 \begin{align}
-    \mathbf{t} &= \mathbf{A}_{\mathrm{KEM}} \cdot \mathbf{s} + \mathbf{e} \pmod{3329}, \\
+    \mathbf{t} &= \mathbf{A}_{\mathrm{KEM}} \cdot \mathbf{s} + \mathbf{e}
+        \pmod{3329}, \\
     z &= v - \mathbf{u}^T \mathbf{s} \pmod{3329}, \qquad
     m = \mathrm{Compress}_1(z).
 \end{align}
@@ -510,28 +567,38 @@ $[-8192, 8191]$, aby rovnicu nebolo možné obísť inverziou čísla $3329$ v p
 Goldilocks.
 
 Námietka zverejní iba 32-bajtovú hodnotu $m$ pre spornú obálku spolu s dôkazom
-Ligero, takže tajný kľúč autority ostáva chránený. Verejný overovateľ potom
-deterministicky zopakuje \acrfull{fo} zapuzdrenie \acrshort{ml-kem} pre hodnotu
+Ligero, takže tajný kľúč autority ostáva chránený. Overiť ju môže ktokoľvek, v našom systéme to robí každá
+autorita. Deterministicky zopakuje \acrfull{fo} zapuzdrenie \acrshort{ml-kem} pre hodnotu
 $m$. Ak opätovne vytvorený šifrovaný text alebo tag \acrshort{gcm} nesedí, chyba
-je dokázaná. Ak sa obálka dešifruje v poriadku, overovateľ porovná
+je dokázaná. Ak sa obálka dešifruje v poriadku, autorita porovná
 $\mathrm{Com}(v_k, r_k)$ so zverejneným záväzkom $c_k$ a neoprávnenú námietku
 zamietne (Algoritmus~\ref{alg:complaint}).
 
 \begin{algorithm}[H]
-    \caption{Tvorba a verejné overenie dôkazu chybného podielu}\label{alg:complaint}
+    \caption{Tvorba a verejné overenie dôkazu chybného podielu}%
+    \label{alg:complaint}
     \small
-    \KwIn{Hlas na nástenke s $(c_k, env_k)$, verejný kľúč $pk_k$, tajný kľúč $sk_k$ autority $k$}
+    \KwIn{Hlas na nástenke s $(c_k, env_k)$, verejný kľúč $pk_k$, tajný kľúč
+        $sk_k$ autority $k$}
     \KwOut{Podpísaná námietka alebo vyradenie falošnej námietky}
-    Autorita $k$ odvodí $(\mathbf{s}, \mathbf{e})$ zo svojho $sk_k$ a rozbalí $(\mathbf{u}, v)$ z $env_k.ct_{\mathrm{KEM}}$\;
-    Vypočíta $z \leftarrow (v - \mathbf{u}^T \mathbf{s}) \bmod 3329$ a bity $m \leftarrow \mathrm{Compress}_1(z)$\;
-    Overí \acrshort{fo} zapuzdrenie s $m$, \acrshort{aes}-\acrshort{gcm} a porovná $\mathrm{Com}(v_k, r_k)$ s $c_k$\;
+    Autorita $k$ odvodí $(\mathbf{s}, \mathbf{e})$ zo svojho $sk_k$ a rozbalí
+        $(\mathbf{u}, v)$ z $env_k.ct_{\mathrm{KEM}}$\;
+    Vypočíta $z \leftarrow (v - \mathbf{u}^T \mathbf{s}) \bmod 3329$ a bity
+        $m \leftarrow \mathrm{Compress}_1(z)$\;
+    Overí \acrshort{fo} zapuzdrenie s $m$, \acrshort{aes}-\acrshort{gcm} a
+        porovná $\mathrm{Com}(v_k, r_k)$ s $c_k$\;
     \If{otvorenie je neplatné alebo sa nezhoduje s $c_k$}{
-        Vytvorí Ligero dôkaz $\pi_{\mathrm{dec}}$ na obvode \texttt{dec\_k} pre verejné $(\mathbf{u}, v, m)$\;
-        Podpíše cieľový \texttt{ballot\_hash}, $m$ a $\pi_{\mathrm{dec}}$ kľúčom \acrshort{ml-dsa}-65\;
+        Vytvorí Ligero dôkaz $\pi_{\mathrm{dec}}$ na obvode \texttt{dec\_k}
+            pre verejné $(\mathbf{u}, v, m)$\;
+        Podpíše cieľový \texttt{ballot\_hash}, $m$ a $\pi_{\mathrm{dec}}$
+            kľúčom \acrshort{ml-dsa}-65\;
     }
-    Verejný overovateľ skontroluje podpis, zviaže $(\mathbf{u}, v, m)$ s $env_k$ a overí $\pi_{\mathrm{dec}}$\;
-    Zopakuje $\mathrm{ML\text{-}KEM.Encaps}_{\mathrm{det}}(pk_k, m)$ (\acrshort{fo} kontrola) a dešifruje $env_k$\;
-    \If{\acrshort{fo} alebo \acrshort{gcm} zlyhá alebo $\mathrm{Com}(v_k, r_k) \neq c_k$}{
+    Každá autorita skontroluje podpis, zviaže $(\mathbf{u}, v, m)$ s
+        $env_k$ a overí $\pi_{\mathrm{dec}}$\;
+    Zopakuje $\mathrm{ML\text{-}KEM.Encaps}_{\mathrm{det}}(pk_k, m)$
+        (\acrshort{fo} kontrola) a dešifruje $env_k$\;
+    \If{\acrshort{fo} alebo \acrshort{gcm} zlyhá alebo
+        $\mathrm{Com}(v_k, r_k) \neq c_k$}{
         Hlas sa vyradí zo sčítania na uzavretej nástenke\;
     }
     \Else{
@@ -541,7 +608,7 @@ zamietne (Algoritmus~\ref{alg:complaint}).
 
 \subsection{Uzavretie volieb a sčítanie výsledku}
 
-Po vyriešení námietok podpíše každá autorita potvrdenie \acrshort{ack} s hašom
+Po vyriešení námietok podpíše každá autorita potvrdenie \acrshort{ack} s hashom
 \acrshort{sha}-512 celej kanonickej nástenky. Po prijatí troch zhodných
 potvrdení prejde nástenka do stavu \texttt{sealed}. Každá autorita potom sčíta
 svoje otvorenia nevyradených hlasov do jedného čiastkového súčtu, zabalí ho do
@@ -564,19 +631,28 @@ voľby bez započítaného hlasu majú zoznam víťazov \texttt{[0, 0, 0]} a ur�
 autorita~0 pozná pri tvorbe dôkazu celkové počty $T$.
 
 \begin{algorithm}[H]
-    \caption{Spojenie čiastkových súčtov a vytvorenie dôkazu výsledku volieb}\label{alg:result_prove}
+    \caption{Spojenie čiastkových súčtov a vytvorenie dôkazu výsledku volieb}%
+    \label{alg:result_prove}
     \small
-    \KwIn{Uzavretá nástenka $B$ s tromi \acrshort{ack}, podpísané čiastkové súčty $(A_0, A_1, A_2)$}
-    \KwOut{Verejný záznam výsledku s dôkazom Ligero bez súkromného $r$ (v režime \texttt{hidden} aj bez $T$)}
+    \KwIn{Uzavretá nástenka $B$ s tromi \acrshort{ack}, podpísané čiastkové
+        súčty $(A_0, A_1, A_2)$}
+    \KwOut{Verejný záznam výsledku s dôkazom Ligero bez súkromného $r$ (v
+        režime \texttt{hidden} aj bez $T$)}
     $(T, r) \leftarrow (0, 0)$\;
     \For{$k = 0$ \KwTo $2$}{
-        Over podpis uzla $k$ a dešifruj $A_k$ pomocou $sk_{\mathrm{KEM},0}$ s kontrolou AAD uzavretej sady $B$\;
-        Over $\mathrm{Com}(T_k, r_k) \stackrel{?}{=} \sum_{i \in B_{\mathrm{platné}}} c_{i,k}$\;
+        Over podpis uzla $k$ a dešifruj $A_k$ pomocou $sk_{\mathrm{KEM},0}$ s
+            kontrolou AAD uzavretej sady $B$\;
+        Over $\mathrm{Com}(T_k, r_k) \stackrel{?}{=}
+            \sum_{i \in B_{\mathrm{platné}}} c_{i,k}$\;
         $T \leftarrow (T + T_k) \bmod q$\;
         $r \leftarrow r + r_k$\;
     }
     $C \leftarrow \sum_{k=0}^{2} \sum_{i \in B_{\mathrm{platné}}} c_{i,k}$\;
-    Vytvor Ligero dôkaz $\pi_{\mathrm{res}}$ na obvode \texttt{result} dokazujúci $C = \mathrm{Com}(T, r)$, $|r|_\infty \le 3000$ a maximá víťazov (v režime \texttt{public} aj zverejnené počty)\;
-    Podpíš verejné zhrnutie, víťazov, uzavretú nástenku $B$ a $\pi_{\mathrm{res}}$ kľúčom autority~0\;
-    \Return podpísaný výsledok (bez uloženia $r$, v režime \texttt{hidden} aj bez $T$)\;
+    Vytvor Ligero dôkaz $\pi_{\mathrm{res}}$ na obvode \texttt{result}
+        dokazujúci $C = \mathrm{Com}(T, r)$, $|r|_\infty \le 3000$ a maximá
+        víťazov (v režime \texttt{public} aj zverejnené počty)\;
+    Podpíš verejné zhrnutie, víťazov, uzavretú nástenku $B$ a
+        $\pi_{\mathrm{res}}$ kľúčom autority~0\;
+    \Return podpísaný výsledok (bez uloženia $r$, v režime \texttt{hidden} aj
+        bez $T$)\;
 \end{algorithm}

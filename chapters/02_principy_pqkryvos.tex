@@ -1,0 +1,527 @@
+\chapter{Kryptografické princípy systému PQKryvos}
+\label{chap:principy}
+
+PQKryvos je protokol elektronického hlasovania, v ktorom sa hlasy sčítajú bez
+ich jednotlivého otvárania a správnosť výsledku môže overiť
+ktokoľvek~\cite{pqkryvos2026}. V tejto kapitole opisujeme mechanizmy, ktorými
+dosahuje anonymitu voliča, integritu hlasov, overiteľnosť a odolnosť voči
+kvantovým počítačom. Stavebné bloky, na ktoré nadväzujeme, sú vysvetlené v
+kapitole~\ref{chap:pqc_mriezky}.
+
+% ============================================================================
+\section{Účastníci a fázy volieb}
+\label{sec:pqk_protokol}
+
+Protokol má štyri druhy účastníkov. Volebná autorita určí parametre volieb a
+riadi ich fázy. Voliči odovzdávajú hlasy. Sčítacie autority (v angl. talliers)
+majú vlastné šifrovacie kľúče a spracúvajú podiely hlasov, v našom prípade sú
+tri. Verejná nástenka (Bulletin Board -- \acrshort{bb}) je zoznam, do ktorého sa
+záznamy iba pridávajú a ktorý môže čítať každý.
+
+Článok~\cite{pqkryvos2026} rozlišuje prípravu, hlasovanie a sčítanie. V našom
+systéme sme sčítanie rozdelili na kontrolu a uzavretie
+(Obrázok~\ref{fig:fazy_volieb}). Pri príprave sa zverejní zoznam voličov,
+verejné kľúče, verejná matica záväzkov a obvody pre dôkazy. Počas hlasovania
+volič odošle na nástenku lístok so záväzkami, šifrovanými podielmi a dôkazom
+platnosti. Pri kontrole autority otvoria svoje podiely a chybné lístky
+namietnu. Pri uzavretí sčítajú ostatné a zverejnia výsledok s dôkazom.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}
+        \node[pqbox, minimum width=3.6cm, minimum height=1.6cm] (p1)
+            {1. Príprava\\{\footnotesize parametre, kľúče,}\\%
+                {\footnotesize obvody}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.6cm,
+            right=0.85cm of p1] (p2)
+            {2. Hlasovanie\\{\footnotesize lístok s dôkazom}\\%
+                {\footnotesize na nástenke}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.6cm,
+            right=0.85cm of p2] (p3)
+            {3. Kontrola\\{\footnotesize otvorenie obálok,}\\%
+                {\footnotesize námietky}};
+        \node[pqbox, minimum width=3.6cm, minimum height=1.6cm,
+            right=0.85cm of p3] (p4)
+            {4. Uzavretie\\{\footnotesize súčet a dôkaz}\\%
+                {\footnotesize výsledku}};
+        \draw[pqarr] (p1.east) -- (p2.west);
+        \draw[pqarr] (p2.east) -- (p3.west);
+        \draw[pqarr] (p3.east) -- (p4.west);
+    \end{tikzpicture}%
+    }
+    \caption{Štyri fázy volieb v systéme PQKryvos.}
+    \label{fig:fazy_volieb}
+\end{figure}
+
+% ============================================================================
+\section{Anonymita voliča}
+\label{sec:zdielanie}
+
+Anonymita voliča v systéme PQKryvos spočíva v tom, že odovzdanú voľbu nie je
+možné priradiť ku konkrétnemu voličovi. Samotná účasť voliča na voľbách je
+verejná, pretože lístok obsahuje jeho identifikátor a podpis. Voľba jedného z
+$M$ kandidátov sa zapíše kódovaním \emph{one-hot} ako vektor $v$ s jednotkou na
+pozícii zvoleného kandidáta a nulami inde. Vektor sa doplní
+nulami na dĺžku $486$, aby tvoril jeden polynóm okruhu z
+podkapitoly~\ref{sec:okruh_polynomov}.
+
+Volič vektor rozdelí aditívnym zdieľaním tajomstva (v angl. additive secret
+sharing). Podiely $v_0$ a $v_1$ zvolí rovnomerne náhodne a tretí dopočíta:
+\begin{equation}
+    v_2 = v - v_0 - v_1 \pmod{q},
+\end{equation}
+kde $q$ je modul poľa Goldilocks (podkapitola~\ref{sec:goldilocks}) a
+podiel $v_k$ je určený autorite $k$. Ľubovoľné dva podiely sú rovnomerne
+náhodné a nezávislé od hlasu. Voľbu z nich nedokáže zistiť ani útočník s
+neobmedzeným výpočtovým výkonom, keďže na jej určenie sú potrebné všetky tri
+podiely. Po hlasovaní každá autorita sčíta svoje podiely od všetkých voličov a
+súčtom troch takýchto čiastkových súčtov vznikne súčet hlasov.
+Tabuľka~\ref{tab:priklad_zdielanie} zobrazuje tento postup pre dvoch voličov,
+štyroch kandidátov a modul $17$.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Aditívne zdieľanie a sčítanie dvoch hlasov pre štyroch kandidátov
+        nad modulom $17$.}
+    \label{tab:priklad_zdielanie}
+    \begin{tabular}{@{}lllll@{}}
+        \toprule
+        & \textbf{Skrytý hlas} & \textbf{Autorita 0} &
+            \textbf{Autorita 1} & \textbf{Autorita 2} \\
+        \midrule
+        Volič 1 (kandidát 1) & $[0, 1, 0, 0]$ & $[5, 7, 12, 3]$ &
+            $[9, 5, 1, 10]$ & $[3, 6, 4, 4]$ \\
+        Volič 2 (kandidát 0) & $[1, 0, 0, 0]$ & $[11, 4, 8, 15]$ &
+            $[2, 10, 6, 9]$ & $[5, 3, 3, 10]$ \\
+        \midrule
+        Čiastkový súčet & & $[16, 11, 3, 1]$ & $[11, 15, 7, 2]$ &
+            $[8, 9, 7, 14]$ \\
+        Výsledok & \multicolumn{4}{l}{$([16, 11, 3, 1] + [11, 15, 7, 2] +
+            [8, 9, 7, 14]) \bmod 17 = [1, 1, 0, 0]$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Nevýhodou plného prahu 3 z 3 je nižšia dostupnosť: ak jedna autorita vypadne
+alebo stratí tajný kľúč, výsledok nie je možné zistiť. Čiastočný prah by
+vyžadoval iný spôsob zdieľania, napríklad Shamirovu schému~\cite{shamir1979}.
+
+Keďže verejnú nástenku môže čítať každý, každý podiel sa prenáša v samostatnej
+šifrovanej obálke. Obálka využíva hybridné šifrovanie.
+\acrshort{ml-kem}-768~\cite{fips203} zapuzdrí pre verejný kľúč autority
+32-bajtové tajomstvo, funkcia na odvodenie kľúča (HMAC-based Key Derivation
+Function -- \acrshort{hkdf}) s hashovacou funkciou SHA-256~\cite{rfc5869} z neho
+vytvorí kľúč a šifra \acrshort{aes}-256-GCM~\cite{nist80038d} ním zašifruje
+podiel $v_k$ spolu s náhodnosťou $r_k$ jeho záväzku. Soľ funkcie HKDF je
+prázdna, keďže vstupom je čerstvé náhodné tajomstvo.
+
+Obálka je viazaná na svoj kontext pridruženými autentifikovanými dátami
+(Additional Authenticated Data -- \acrshort{aad}). Tie obsahujú identifikátor
+volieb, odtlačok ich parametrov, identifikátory voliča a hlasu, číslo autority
+a odtlačok záväzku. Obálka skopírovaná do iného lístka sa z tohto dôvodu nedá
+dešifrovať. Kopírovaniu cudzieho hlasu bránia aj kontroly, ktoré nástenka
+vykonáva pri prijatí lístka. Odmieta druhý lístok toho istého voliča a rovnako
+lístok obsahujúci už použitý šifrovaný text~\cite{pqkryvos2026}.
+
+% ============================================================================
+\section{Integrita hlasov}
+\label{sec:integrita}
+
+Obálku dokáže prečítať iba príslušná autorita, verejnosť preto potrebuje inú
+hodnotu, na ktorú bude podiel viazaný. Volič ku každému podielu zverejní
+záväzok $c_k = \mathrm{Com}(v_k, r_k)$ schémy
+\acrshort{bdlop}~\cite{baum2018bdlop}, kde $r_k$ je náhodný maskovací vektor s
+koeficientmi z $\{-1, 0, 1\}$. Záväzok skrýva hodnotu podielu a po zverejnení
+ju už nie je možné zameniť (podkapitola~\ref{sec:bdlop_teoria}). Viazanosť
+platí iba pre krátke $r_k$, z tohto dôvodu sa rozsah jeho koeficientov
+kontroluje pri otvorení obálky aj v dôkazoch. Celý lístok volič podpíše
+algoritmom \acrshort{ml-dsa}-65~\cite{fips204}, vďaka čomu každá
+jeho zmena poruší platnosť podpisu.
+
+Záväzky sú homomorfné, čiže súčet záväzkov je záväzkom k súčtu hodnôt. Pre
+všetky započítané lístky platí
+\begin{equation}
+    C = \sum_{i} \sum_{k=0}^{2} c_{i,k} = \mathrm{Com}(T, r),
+    \label{eq:sucet_zavazkov}
+\end{equation}
+kde $c_{i,k}$ je záväzok $i$-teho voliča pre autoritu $k$, $T$ je súčet hlasov
+a $r$ súčet maskovacích vektorov. Ľavú stranu vie vypočítať každý z obsahu
+nástenky. Autority teda nemôžu zverejniť iné počty, než zodpovedajú odovzdaným
+lístkom, pretože by museli k hodnote $C$ nájsť druhé krátke otvorenie.
+Prijatie lístka nástenka potvrdí voličovi podpísaným záznamom, podľa ktorého
+môže neskôr skontrolovať, že jeho hlas medzi sčítanými nechýba.
+
+% ============================================================================
+\section{Dôkazy s nulovou znalosťou}
+\label{sec:zkp}
+
+Zo samotného záväzku nie je možné zistiť, akú hodnotu obsahuje. Volič by
+mohol vytvoriť záväzok k vektoru, ktorý jednému kandidátovi pridá tisíc hlasov.
+Ku lístku preto prikladá dôkaz s
+nulovou znalosťou (Zero-Knowledge Proof -- \acrshort{zkp})~\cite{gmr1989}.
+Kto dôkaz vytvára, pozná tajné údaje, ktoré sa nazývajú svedok (v angl.
+witness). Overovateľ je ten, kto pomocou dôkazu kontroluje, či verejné
+tvrdenie platí. Pri hlase dôkaz vytvára volič a tvrdí, že súčet
+$c_0 + c_1 + c_2$ ukrýva platný hlas. Svedkom sú hlas a maskovacie vektory.
+Overovateľom je nástenka, ktorá hlas prijíma, a po skončení hlasovania aj každá
+autorita. Dôkaz má tri vlastnosti: úplnosť (overovateľ prijme pravdivé
+tvrdenie), korektnosť (nepravdivé tvrdenie prijme iba so zanedbateľnou
+pravdepodobnosťou) a nulovú znalosť (nedozvie sa nič okrem platnosti
+tvrdenia).
+
+PQKryvos používa dôkaz všeobecného určenia (General-Purpose Zero-Knowledge
+Proof -- \acrshort{gpzkp}), ktorý prijme ľubovoľné tvrdenie zapísané ako
+sústava rovníc. Je neinteraktívny (Non-Interactive Zero-Knowledge --
+\acrshort{nizk}), takže ho autor vytvorí sám a ktokoľvek ho neskôr overí zo
+záznamu na nástenke.
+
+\subsection{Systém obmedzení - R1CS}
+\label{sec:r1cs}
+
+Pravidlá sa zapisujú ako aritmetický obvod nad konečným poľom a z neho vzniká
+systém obmedzení prvého rádu (Rank-1 Constraint System --
+\acrshort{r1cs}). Tvoria ho matice $\mathbf{A}$, $\mathbf{B}$, $\mathbf{C}$ a
+vektor $\mathbf{z}$, ktorý musí spĺňať
+\begin{equation}
+    \label{eq:r1cs_riadok}
+    (\mathbf{A}\mathbf{z}) \circ (\mathbf{B}\mathbf{z})
+        = \mathbf{C}\mathbf{z},
+\end{equation}
+kde $\mathbf{z}$ obsahuje konštantu $1$ a hodnoty všetkých vodičov obvodu a
+$\circ$ je súčin po zložkách. Každý riadok pripúšťa jedno násobenie dvoch
+lineárnych kombinácií. Sčítanie a násobenie konštantou ďalšie násobenia
+nevyžadujú.
+
+Hlas $(v_0, v_1)$ pre dvoch kandidátov je platný, ak $v_0 (v_0 - 1) = 0$,
+$v_1 (v_1 - 1) = 0$ a $v_0 + v_1 - 1 = 0$. Prvé dve rovnice pripúšťajú iba
+hodnoty $0$ a $1$. Bez nich by tretiu splnila aj dvojica $(2, 16)$, pretože
+$2 + 16 \equiv 1 \pmod{17}$, a jeden kandidát by získal dva hlasy na úkor
+druhého. Pre $\mathbf{z} = (1, v_0, v_1)$ majú matice tvar
+\begin{equation}
+    \mathbf{A} = \begin{pmatrix} 0 & 1 & 0 \\ 0 & 0 & 1 \\ -1 & 1 & 1
+        \end{pmatrix}, \quad
+    \mathbf{B} = \begin{pmatrix} -1 & 1 & 0 \\ -1 & 0 & 1 \\ 1 & 0 & 0
+        \end{pmatrix}, \quad
+    \mathbf{C} = \mathbf{0},
+\end{equation}
+kde číslo $-1$ je v poli $\mathbb{F}_{17}$ to isté ako $16$.
+Tabuľka~\ref{tab:r1cs_dosadenie} ukazuje dosadenie platného a dvoch neplatných
+hlasov. Systém je splnený iba vtedy, keď je celý súčin nulový.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Dosadenie troch hlasov do systému R1CS pre dvoch kandidátov nad
+        modulom $17$.}
+    \label{tab:r1cs_dosadenie}
+    \begin{tabular}{@{}lllll@{}}
+        \toprule
+        $\mathbf{z}$ & $\mathbf{A}\mathbf{z}$ & $\mathbf{B}\mathbf{z}$ &
+            $(\mathbf{A}\mathbf{z}) \circ (\mathbf{B}\mathbf{z})$ &
+            \textbf{Splnené obmedzenia} \\
+        \midrule
+        $(1, 0, 1)$ & $(0, 1, 0)$ & $(16, 0, 1)$ & $(0, 0, 0)$ &
+            všetky tri \\
+        $(1, 1, 1)$ & $(1, 1, 1)$ & $(0, 0, 1)$ & $(0, 0, 1)$ &
+            prvé dve \\
+        $(1, 2, 16)$ & $(2, 16, 0)$ & $(1, 15, 1)$ & $(2, 2, 0)$ &
+            iba tretie \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Podmienky vyššieho stupňa sa rozkladajú pomocnými vodičmi. Napríklad
+$r \in \{-1, 0, 1\}$ sa zapíše dvojicou $r \cdot r = s$ a
+$r \cdot (s - 1) = 0$. Obvody sa v PQKryvose opisujú v jazyku
+Circom~\cite{circom_docs}, ktorého prekladač z opisu vytvorí matice.
+
+\subsection{Dôkazový systém Ligero}
+\label{sec:ligero}
+\label{sec:reed_solomon}
+
+Na dokázanie splniteľnosti systému R1CS sa používa dôkazový systém
+Ligero~\cite{ames2017ligero}. Jeho výhodou je, že nevyžaduje dôveryhodné
+počiatočné nastavenie (v angl. trusted setup) a využíva iba samoopravné kódy a
+hashovacie funkcie.
+
+Dôveryhodné počiatočné nastavenie je jednorazový výpočet pred použitím
+dôkazového systému, pri ktorom sa z tajnej náhodnej hodnoty $\tau$ vytvoria
+verejné parametre. Tie umožňujú overovateľovi vykonať kontrolu v bode $\tau$
+bez toho, aby hodnotu $\tau$ poznal. Po výpočte sa $\tau$ musí zničiť, pretože
+každý, kto ju pozná, dokáže vytvárať falošné dôkazy. Takéto nastavenie
+vyžaduje napríklad systém Groth16, ktorý používa pôvodný protokol
+Kryvos~\cite{pqkryvos2026}. Princíp ukážeme na kontrole rovnosti
+$p(X) \cdot q(X) = h(X)$ nad poľom $\mathbb{F}_{17}$, ktorú overovateľ vykoná
+iba v bode $\tau = 5$. Pre $p(X) = X + 1$ a $q(X) = X + 2$ pošle poctivý
+dokazovateľ polynóm $h(X) = X^2 + 3X + 2$. Kto však pozná $\tau$, vypočíta
+$p(5) \cdot q(5) = 42 \equiv 8 \pmod{17}$ a pošle nesprávny polynóm
+$h'(X) = 8$, ktorý kontrolou v bode $5$ prejde. Nesprávny polynóm stupňa
+najviac $2$ sa so správnym zhoduje najviac v dvoch bodoch, preto by ho kontrola
+v bode, ktorý dokazovateľ nepozná, odhalila s pravdepodobnosťou aspoň
+$\frac{15}{17}$. Ligero patrí medzi systémy s transparentným nastavením (v
+angl. transparent setup). Náhodné výzvy vznikajú až počas dokazovania z
+verejných údajov, takže neexistuje tajomstvo, ktorého únik by umožnil
+falšovanie.
+
+Pri hlasovaní vytvára volič dôkaz v týchto krokoch:
+\begin{enumerate}
+    \item zapíše svedka a vektory $\mathbf{A}\mathbf{z}$,
+        $\mathbf{B}\mathbf{z}$, $\mathbf{C}\mathbf{z}$ do riadkov matice,
+    \item každý riadok zakóduje Reed-Solomonovým
+        kódom~\cite{reedsolomon1960},
+    \item vytvorí záväzok k stĺpcom zakódovanej matice,
+    \item zo záväzku odvodí náhodné výzvy a vypočíta kombinácie riadkov,
+    \item do dôkazu priloží niekoľko vybraných stĺpcov.
+\end{enumerate}
+
+Overovateľ, ktorým je nástenka alebo autorita, na priložených stĺpcoch
+skontroluje tri vlastnosti:
+\begin{itemize}
+    \item riadky matice sú kódovými slovami,
+    \item medzi riadkami platia požadované lineárne vzťahy,
+    \item medzi riadkami platí vzťah súčinu.
+\end{itemize}
+
+Dôkazy \texttt{result} a \texttt{dec\_k} vytvára rovnakým postupom autorita.
+
+V \textbf{Reed-Solomonovom kóde} sa správa dĺžky $k$ vyjadrí polynómom stupňa menšieho
+ako $k$. Kódové slovo tvoria hodnoty tohto polynómu v $n > k$ bodoch. Dva rôzne
+polynómy tohto typu sa zhodujú najviac v $k - 1$ bodoch, a teda ich kódové
+slová sa líšia najmenej na $n - k + 1$ pozíciách. Aj malá zmena správy tak
+zmení väčšinu kódového slova. Kontrola niekoľkých náhodne vybraných pozícií ju
+preto s veľkou pravdepodobnosťou odhalí.
+
+Rovnice sa nekontrolujú každá osobitne, ale pomocou ich \textbf{náhodnej
+lineárnej kombinácie}.
+Nech $\mathbf{d}$ je vektor rozdielov ľavých a pravých strán rovníc a
+$\mathbf{s}$ je náhodný vektor. Ak sú všetky rovnice splnené, teda
+$\mathbf{d} = \mathbf{0}$, vždy platí $\mathbf{s} \cdot \mathbf{d} = 0$. Ak
+$\mathbf{d} \neq \mathbf{0}$, táto rovnosť platí iba s pravdepodobnosťou
+$\frac{1}{|\mathbb{F}|}$. Pre pole Goldilocks je to približne $2^{-64}$, a preto
+knižnica vykonáva každú kontrolu trikrát.
+
+Postup možno ukázať na \textbf{príklade kódovania a kontroly}, v ktorom vytvára dôkaz volič a overuje ho nástenka. Pre názornosť volič zapíše
+do dvoch riadkov matice vektory $(0, 1)$ a $(1, 0)$, teda oba možné hlasy pri
+dvoch kandidátoch. Pre každý vektor zostrojí polynóm, ktorého hodnoty v bodoch
+$X = 1, 2$ sú jeho zložky. Hodnoty polynómu v bodoch $1, \dots, 6$ modulo $17$
+tvoria kódové slovo dĺžky $n = 6$. Tretí riadok tvorí náhodný maskovací polynóm
+(Tabuľka~\ref{tab:ligero_priklad}).
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Zakódovaná matica s dvoma vektormi, maskou a kombináciou riadkov
+        $w = 3p_1 + 5p_2 + p_3$ modulo $17$. Nástenka kontroluje stĺpec $X = 4$.}
+    \label{tab:ligero_priklad}
+    \begin{tabular}{@{}llccc|c|cc@{}}
+        \toprule
+        \textbf{Riadok} & \textbf{Polynóm} & $X=1$ & $X=2$ & $X=3$ & $X=4$ &
+            $X=5$ & $X=6$ \\
+        \midrule
+        $p_1$, vektor $(0, 1)$ & $X - 1$ & 0 & 1 & 2 & 3 & 4 & 5 \\
+        $p_2$, vektor $(1, 0)$ & $2 - X$ & 1 & 0 & 16 & 15 & 14 & 13 \\
+        $p_3$, maska & $4 + 9X$ & 13 & 5 & 14 & 6 & 15 & 7 \\
+        \midrule
+        $w$, kombinácia & $11 + 7X$ & 1 & 8 & 15 & 5 & 12 & 2 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Volič najprv vytvorí záväzok k stĺpcom matice. Z tohto záväzku sa hashom
+odvodia koeficienty kombinácie aj číslo kontrolovaného stĺpca
+(podkapitola~\ref{sec:merkle_fs}). V príklade sú to koeficienty $3$, $5$ a
+stĺpec $X = 4$. Nástenka nedostane celú maticu a vykoná dve kontroly.
+
+Prvou je \textbf{kontrola lineárnej kombinácie}. Volič vypočíta a do dôkazu
+priloží polynóm
+\begin{equation*}
+    w = 3p_1 + 5p_2 + p_3 = 11 + 7X .
+\end{equation*}
+Stĺpec $X = 4$ obsahuje hodnoty $p_1(4) = 3$, $p_2(4) = 15$ a $p_3(4) = 6$.
+Nástenka z nich vypočíta rovnakú kombináciu a porovná ju s hodnotou
+$w(4) = 5$:
+\begin{equation*}
+    3 \cdot 3 + 5 \cdot 15 + 6 = 90 \equiv 5 \pmod{17} .
+\end{equation*}
+Maskovací riadok $p_3$ zabraňuje tomu, aby nástenka zistila vektory z polynómu
+$w$. Bez tohto riadku by hodnota $w(1) = 3a + 5b$ jednoznačne určovala prvé
+zložky $a$ a $b$ oboch vektorov.
+
+Druhou je \textbf{kontrola bitov}. Hodnota $v$ je bit práve vtedy, keď $v (v - 1) = 0$. Volič preto priloží aj
+polynóm $q = p_1 (p_1 - 1)$ a nástenka overí dve podmienky:
+\begin{enumerate}
+    \item v bodoch správy platí $q(1) = q(2) = 0$,
+    \item v kontrolovanom stĺpci platí $q(4) = p_1(4) \, (p_1(4) - 1)$.
+\end{enumerate}
+
+Pre platný hlas $(0, 1)$ je $q = (X - 1)(X - 2)$. Prvá podmienka je splnená a
+v druhej majú obe strany hodnotu $6$.
+
+Zákerný volič s hlasom $(2, 16)$ má v riadku polynóm $p = 5 - 3X$. Správne
+vypočítaný polynóm $q$ nespĺňa prvú podmienku, pretože $q(1) = 2$. Volič sa
+preto môže pokúsiť priložiť vymyslený polynóm $q'(X) = 4 (X - 1)(X - 2)$, ktorý
+je v bodoch $1$ a $2$ nulový. Vtedy však nie je splnená druhá podmienka:
+\begin{equation*}
+    q'(4) = 7, \qquad p(4) \, (p(4) - 1) = 10 \cdot 9 \equiv 5 \pmod{17} .
+\end{equation*}
+Polynómy $q'$ a $p (p - 1)$ sú rôzne a majú stupeň najviac $2$, preto sa
+zhodujú najviac v dvoch bodoch. Ak sa kontroluje jeden náhodný stĺpec zo
+šiestich, podvod zostane neodhalený s pravdepodobnosťou najviac $\frac{1}{3}$. S
+rastúcim počtom kontrolovaných stĺpcov táto pravdepodobnosť exponenciálne
+klesá.
+
+Pokiaľ ide o \textbf{parametre}, v našej implementácii má riadok obvodu hlasu
+dĺžku $1\,024$ a kódové slovo dĺžku $16\,384$. Do dôkazu sa prikladá $96$
+stĺpcov pre kontroly Ligero a $396$ stĺpcov pre priamy test nízkeho stupňa.
+Počty stĺpcov určuje knižnica libiop z dokázanej hranice chyby (nastavenie
+\texttt{proven}). Pre obvody \texttt{ballot} a \texttt{result} vychádza
+bezpečnostná úroveň $129{,}46$ bitu a pre obvody \texttt{dec\_k} $129{,}53$
+bitu.
+
+Priložený stĺpec by mohol prezradiť údaje zo svedka, čo sa týka
+\textbf{nulovej znalosti} dôkazu. V príklade hodnota $p_1(4) = 3$ jednoznačne
+určuje vektor $(0, 1)$. Volič preto každý riadok pred zakódovaním doplní
+náhodnými hodnotami~\cite{ames2017ligero}. Riadok s $k$ hodnotami správy a $b$
+náhodnými hodnotami vyjadrí polynómom stupňa menšieho ako $k + b$. Ľubovoľných
+$b$ hodnôt tohto polynómu mimo bodov správy je potom rovnomerne náhodných a od
+správy nezávislých. V príklade by volič zvolil polynóm $p_1$ stupňa $2$ s
+hodnotami $p_1(1) = 0$, $p_1(2) = 1$ a náhodnou hodnotou $p_1(3)$. Z
+Lagrangeovej interpolácie vyplýva
+$p_1(4) = p_1(1) - 3p_1(2) + 3p_1(3)$, takže každá hodnota $p_1(4)$ je pri
+oboch hlasoch rovnako pravdepodobná. V našej implementácii je $b = 492$, teda
+práve toľko, koľko stĺpcov sa do dôkazu priloží ($96 + 396$). Náhodné sú aj
+soli listov Merkleho stromu, preto sa dva dôkazy toho istého hlasu líšia vo
+všetkých priložených stĺpcoch.
+
+\subsection{Merkleho strom a Fiatova-Shamirova transformácia}
+\label{sec:merkle_fs}
+
+Autor dôkazu, teda volič alebo autorita, sa k stĺpcom zaväzuje koreňom
+Merkleho stromu~\cite{merkle1987}: hashe stĺpcov sa po dvojiciach spájajú a
+znova hashujú, až zostane jeden. Ku každému priloženému stĺpcu pridá cestu v
+strome, teda hashe susedných uzlov, a listy sa solia, aby sa nepriložené stĺpce
+nedali uhádnuť. Výzvy a čísla kontrolovaných stĺpcov nevyberá overovateľ, ale
+podľa Fiatovej-Shamirovej transformácie~\cite{fiatshamir1986} sa odvodia hashom
+z doterajších údajov dôkazu. Autor dôkazu ich preto nemôže ovplyvniť bez zmeny
+záväzku a nástenka aj autority ich vedia vypočítať znova. Spojenie oboch techník pre dôkazy tohto typu sa nazýva
+transformácia \acrshort{bcs}~\cite{bcs2016}. Hashovacou funkciou je BLAKE2b s
+512-bitovým výstupom.
+
+% ============================================================================
+\section{Overiteľné námietky}
+\label{sec:namietky}
+
+Dôkaz hlasu sa týka súčtu záväzkov, nie obsahu obálok. Nepoctivý volič môže
+poslať platný dôkaz a do niektorej obálky vložiť údaje, ktoré záväzku
+nezodpovedajú. Autorita po dešifrovaní vypočíta
+$\mathrm{Com}(v_k, r_k)$ a porovná ho s $c_k$. Pri nezhode nemôže lístok
+jednoducho vyradiť, lebo rovnako by mohla zahodiť platný hlas. Namiesto toho
+zverejní námietku s dôkazom, že obálku dešifrovala
+správne~\cite{pqkryvos2026}.
+
+V súlade s článkom~\cite{pqkryvos2026} námietka obsahuje výsledok dešifrovania
+obálky, 32-bajtovú hodnotu $m$, z ktorej volič pri zapuzdrení ML-KEM odvodil
+kľúč obálky, a dôkaz \texttt{dec\_k}. Výsledkom dešifrovania je otvorenie
+$(v_k, r_k)$, ak sa obálka dá otvoriť. Inak je ním záznam, že otvorený text
+nemá tvar otvorenia, že zlyhala autentifikácia šifry \acrshort{aes}-256-GCM
+alebo že zlyhala kontrola Fujisakiho-Okamotovej transformácie. Dôkaz
+potvrdzuje, že autorita pozná krátky tajný kľúč patriaci k jej verejnému kľúču
+a že ním zo šifrovaného textu dostala práve $m$, pričom kľúč neodhalí. Zvyšok
+si každý overí sám: zopakuje zapuzdrenie s hodnotou $m$, odvodí kľúč, otvorí
+obálku a výsledok porovná so zverejneným výsledkom dešifrovania. Ak sa zhodujú
+a výsledok nie je platným otvorením záväzku $c_k$, lístok sa vyradí, inak sa
+námietka zamietne. Platný hlas teda autorita vyradiť nemôže. Zverejnenie $m$
+odhalí najviac jeden podiel, ktorý sám o hlase nič nehovorí. Po vyriešení
+námietok každá autorita podpíše potvrdenie (Acknowledgement --
+\acrshort{ack}) spoločnej sady lístkov.
+
+% ============================================================================
+\section{Skrytie počtov hlasov}
+\label{sec:tally_hiding}
+
+Homomorfné systémy bežne zverejňujú celý súčet $T$. PQKryvos umožňuje zverejniť
+iba hodnotu funkcie $f_{\mathrm{res}}(T)$, napríklad víťaza, čo sa nazýva
+skrytie počtov (v angl. public tally-hiding)~\cite{pqkryvos2026}. Každá
+autorita zašifruje svoj čiastkový súčet a súčet maskovacích vektorov osobitne
+pre každú autoritu. Všetky tri tak poznajú otvorenie $(T, r)$ súčtu záväzkov a
+overia ho. Určená autorita vypočíta výsledok a zverejní dôkaz
+\texttt{result}, ktorý ostatné dve autority overia a potvrdia podpisom. Dôkaz
+potvrdzuje,
+že existuje otvorenie $(T, r)$ verejnej hodnoty $C$ zo
+vzťahu~\eqref{eq:sucet_zavazkov}, z ktorého vyplýva zverejnený výsledok.
+
+Obvod \texttt{result} rozloží počty na bity, čím vylúči záporné hodnoty,
+skontroluje, že ich súčet sa rovná počtu započítaných lístkov, nájde maximum
+postupným porovnávaním a označí všetkých kandidátov, ktorí ho dosiahli. Náš
+systém má dva režimy: \texttt{hidden} zverejní víťazov a \texttt{public} aj
+počty. V režime \texttt{public} sa zverejní aj otvorenie $(T, r)$, takže
+počty si ktokoľvek overí aj priamo voči súčtu záväzkov. V režime
+\texttt{hidden} je $(T, r)$ iba súkromným vstupom dôkazu \texttt{result}.
+
+Protokol takto potrebuje päť obvodov (Tabuľka~\ref{tab:obvody}). Každá
+autorita má vlastný obvod \texttt{dec\_k}, pretože je v ňom jej verejný kľúč.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \caption{Obvody systému PQKryvos. Počty obmedzení platia pre dvoch
+        kandidátov, troch voličov a režim \texttt{public}.}
+    \label{tab:obvody}
+    \begin{tabular}{@{}
+            >{\raggedright\arraybackslash}p{2.7cm}
+            >{\raggedright\arraybackslash}p{2.0cm}
+            >{\raggedright\arraybackslash}p{6.2cm}r@{}}
+        \toprule
+        \textbf{Obvod} & \textbf{Kto dokazuje} & \textbf{Tvrdenie} &
+            \textbf{Obmedzenia} \\
+        \midrule
+        \texttt{ballot} & volič &
+            súčet troch záväzkov zodpovedá platnému hlasu a maskovanie leží v
+            $[-3, 3]$ & $64\,649$ \\
+        \addlinespace[2pt]
+        \texttt{dec\_0}, \texttt{dec\_1}, \texttt{dec\_2} &
+            autorita $k$ &
+            dešifrovanie spornej obálky jej kľúčom dáva hodnotu $m$ &
+            $143\,616$ \\
+        \addlinespace[2pt]
+        \texttt{result} & autorita 0 &
+            zverejnený výsledok vyplýva z otvorenia súčtu záväzkov &
+            $108\,775$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Overiteľnosť volieb a postkvantová bezpečnosť}
+\label{sec:pqk_kvantova}
+
+Volič si podľa potvrdenia skontroluje, že jeho lístok je medzi sčítanými
+(individuálna overiteľnosť). Ktokoľvek môže overiť podpisy a dôkazy na
+nástenke, rozhodnúť o námietkach, sčítať záväzky a overiť dôkaz výsledku
+(univerzálna overiteľnosť). Na poctivosti sčítacích autorít správnosť
+výsledku nezávisí. Predpokladá sa však poctivá nástenka, ktorá lístky
+nezamlčí a všetkým ukazuje rovnaký obsah~\cite{pqkryvos2026}. V našej
+implementácii ju prevádzkuje autorita~0.
+
+Žiadna z použitých ochrán sa neopiera o faktorizáciu ani diskrétny logaritmus,
+ktoré rieši Shorov algoritmus (podkapitola~\ref{sec:kvantove_pocitace}).
+Zdieľanie podielov nepredpokladá nič o sile útočníka. Utajenie a viazanosť
+záväzkov sú založené na mriežkových problémoch Module-LWE a Module-SIS, obálky
+na \acrshort{ml-kem} a \acrshort{aes}-256 a podpisy na \acrshort{ml-dsa}.
+Útočník, ktorý si nástenku archivuje na neskoršie kvantové dešifrovanie, by
+musel prelomiť tieto schémy.
+
+Ligero používa iba hashovacie funkcie. Jeho korektnosť sa prenáša aj do modelu
+kvantového náhodného orákula (Quantum Random Oracle Model -- QROM), pričom hash
+s dĺžkou $4\kappa$ bitov pri interaktívnej chybe najviac $2^{-\kappa}$
+dáva výslednú chybu približne $2^{-\kappa}$~\cite{pqkryvos2026}. Pre
+$\kappa = 128$ tomu zodpovedá
+512-bitový BLAKE2b, ktorý dáva rezervu aj voči Groverovmu
+algoritmu~\cite{grover1996}. Autori dokazujú overiteľnosť protokolu voči
+kvantovému útočníkovi za predpokladu správneho šifrovania, viazanosti záväzkov
+a korektnosti dôkazov. Utajenie hlasov si okrem toho vyžaduje nulovú
+znalosť dôkazov, ktorú zabezpečuje doplnenie riadkov náhodnými hodnotami
+(podkapitola~\ref{sec:ligero}). Ako sme tieto princípy
+implementovali, opisuje kapitola~\ref{chap:pqkryvos}.

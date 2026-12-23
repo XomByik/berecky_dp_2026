@@ -23,4 +23,4 @@ if (! -d 'build/appendixes') {
 $out_dir  = '.';
 $aux_dir  = 'build';
 $pdf_mode = 4;
-$lualatex = 'lualatex -shell-escape -interaction=nonstopmode -file-line-error %O %S';
+$lualatex = 'lualatex -synctex=1 -shell-escape -interaction=nonstopmode -file-line-error %O %S';
